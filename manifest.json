@@ -1,7 +1,7 @@
 {
   "name": "Rerun — Repertory Film Guide",
   "short_name": "Rerun",
-  "description": "Find verified repertory film screenings in Los Angeles.",
+  "description": "Every repertory and revival screening in Los Angeles, day by day.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#080807",

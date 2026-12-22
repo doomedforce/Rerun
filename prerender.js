@@ -136,7 +136,7 @@ function build(out, now = new Date()) {
     title: 'Double features in Los Angeles: films to see back to back | Rerun', url: '/double-features', description: 'Repertory films in Los Angeles you can see back to back on the same day, at the same theater or a short walk apart, with the wait between them.'
   }));
 
-  write('/calendar', page('calendar', `<main id="main" class="calendar"><header class="page-head"><h1>The calendar, <em>week by week.</em></h1><p>Every day with a repertory screening in Los Angeles. Pick one to start there.</p></header><div id="calendar">${L.calendarHtml(local, today)}</div></main>`, {
+  write('/calendar', page('calendar', `<main id="main" class="calendar"><header class="page-head"><h1>Pick <em>a night.</em></h1><p>Every day with a repertory screening in Los Angeles.</p></header><div id="calendar">${L.calendarHtml(local, today)}</div></main>`, {
     title: 'Los Angeles repertory film calendar | Rerun', url: '/calendar', description: 'Every upcoming repertory and revival film screening in Los Angeles on one calendar. Pick a day to see the films, theaters and showtimes.'
   }));
   write('/about', page('about', fragment('about.html'), {
