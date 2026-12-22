@@ -341,7 +341,7 @@ attribution, image-rights, and commercial-licensing terms before launch.
 ## Pages and Google Search
 
 `build_static.py` runs `prerender.js` (Node, no packages), which writes real HTML for the home page, every day, every
-screening, every theater, double features, the calendar, about, the 404 page and `sitemap.xml`. `listing.js` holds the templates and date rules, and the
+screening, every theater, double features, the calendar, about, privacy, the 404 page and `sitemap.xml`. `listing.js` holds the templates and date rules, and the
 browser uses the same file. `index.html` is the shell: its `<!--name-->` markers are where content goes.
 
 This follows [Google Search Essentials](https://developers.google.com/search/docs/essentials): the endless feed is also a

@@ -178,6 +178,8 @@ h1 em, h2 em { color: var(--red); font-weight: 420; }
 .email-field:focus-within { border-color: var(--gold); }
 .email-field input { flex: 1; min-width: 0; padding: 0 1rem; border: 0; outline: 0; background: none; }
 .email-field .button { flex: none; }
+.intermission .form-note { margin: .7rem 0 0 1.35rem; font-size: .92rem; }
+.form-note a { text-decoration: underline; }
 .intermission small { display: block; min-height: 1.5em; margin: .6rem 0 0 1.35rem; color: var(--gold); font-size: .92rem; }
 
 .lost .button { margin: .25rem; }

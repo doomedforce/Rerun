@@ -57,7 +57,7 @@ try {
   const file = (url) => (url === '/' ? 'index.html' : `${url.slice(1)}.html`);
 
   const urls = [...read('sitemap.xml').matchAll(/<loc>https:\/\/1rerun\.com([^<]*)<\/loc>/g)].map((match) => match[1]);
-  assert.equal(urls.length, 14); // home, two days, five screenings, two theaters and their list, double features, calendar, about
+  assert.equal(urls.length, 15); // home, two days, five screenings, two theaters and their list, double features, calendar, about, privacy
   for (const url of urls) {
     const html = read(file(url));
     assert.ok(html.includes(`<link rel="canonical" href="https://1rerun.com${url}" />`), `${url} is its own canonical`);

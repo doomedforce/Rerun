@@ -142,6 +142,9 @@ function build(out, now = new Date()) {
   write('/about', page('about', fragment('about.html'), {
     title: 'About Rerun, the Los Angeles repertory film guide', url: '/about', description: 'Rerun gathers repertory and revival film screenings from the calendars of Los Angeles theaters, checked every hour, with every listing linked to its source.'
   }));
+  write('/privacy', page('privacy', fragment('privacy.html'), {
+    title: 'Privacy policy | Rerun', url: '/privacy', description: 'What Rerun collects when you visit or join the email list, who receives it, and how to have it deleted.'
+  }));
   write('/404', page('lost', fragment('404.html'), { title: 'Page not found | Rerun', url: '/', description: 'This page is no longer here.', index: false }), false);
 
   fs.writeFileSync(path.join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((url) => `<url><loc>${L.SITE}${e(url)}</loc></url>`).join('\n')}\n</urlset>\n`);
