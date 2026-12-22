@@ -1,5 +1,5 @@
-const CACHE_NAME = 'rerun-shell-v43';
-const SHELL = ['./', './index.html', './calendar.html', './styles.css?v=20261221', './app.js?v=20261221', './manifest.json?v=20261102-logo', './favicon.svg?v=20261102-logo', './app-icon.svg?v=20261102-logo', './assets/rerun-mark.png?v=20261102-logo', './assets/rerun-logo.png?v=20261102-logo'];
+const CACHE_NAME = 'rerun-shell-v44';
+const SHELL = ['./', './calendar', './styles.css?v=20261222', './listing.js?v=20261222', './app.js?v=20261222', './manifest.json?v=20261102-logo', './favicon.svg?v=20261102-logo', './app-icon.svg?v=20261102-logo', './assets/rerun-mark.png?v=20261102-logo', './assets/rerun-logo.png?v=20261102-logo'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then(async (cache) => {
@@ -19,8 +19,10 @@ self.addEventListener('fetch', (event) => {
   const requestUrl = new URL(event.request.url);
   if (event.request.method !== 'GET' || requestUrl.origin !== self.location.origin || requestUrl.pathname.startsWith('/api/') || requestUrl.pathname.startsWith('/img/')) return;
   event.respondWith(fetch(event.request).then((response) => {
-    const copy = response.clone();
-    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+    if (response.ok) {
+      const copy = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+    }
     return response;
-  }).catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html'))));
+  }).catch(() => caches.match(event.request).then((cached) => cached || caches.match('./'))));
 });

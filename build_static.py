@@ -17,8 +17,8 @@ import hashlib
 import io
 import json
 import os
-import re
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -27,12 +27,12 @@ import refresh
 import server
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "public"
+OUT = server.SITE_DIR
 IMAGE_CACHE = server.DATA_DIR / "image-cache"
 DEPLOY_STATE = server.DATA_DIR / "last-deploy.json"
 STATIC_FILES = [
-    "index.html", "calendar.html", "app.js", "styles.css", "service-worker.js", "manifest.json",
-    "favicon.svg", "app-icon.svg", "robots.txt", "sitemap.xml", "_redirects", "_headers", "assets",
+    "index.html", "listing.js", "app.js", "styles.css", "service-worker.js", "manifest.json",
+    "favicon.svg", "app-icon.svg", "robots.txt", "_redirects", "_headers", "assets",
 ]
 POSTER_MAX = (720, 1080)
 # The server's 4 MB proxy cap protects a live process; the offline build
@@ -120,9 +120,8 @@ def write_site(payload: dict) -> None:
     (OUT / "api").mkdir()
     (OUT / "api" / "screenings.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
-    sitemap = OUT / "sitemap.xml"
-    today = datetime.now(timezone.utc).date().isoformat()
-    sitemap.write_text(re.sub(r"<lastmod>[^<]*</lastmod>", f"<lastmod>{today}</lastmod>", sitemap.read_text("utf-8")), encoding="utf-8")
+    # A page for every day and every screening, the calendar, About, the 404 page and the sitemap.
+    subprocess.run(["node", str(ROOT / "prerender.js"), str(OUT)], check=True)
 
     # Self-check: every tile either has a local poster or the designed fallback.
     for item in payload["data"]:

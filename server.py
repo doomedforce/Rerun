@@ -54,6 +54,8 @@ BLOCKED_STATIC = {
     "/data/last-verified-snapshot.json",
     "/data/worker-state.json",
 }
+# The built site (python build_static.py). Without one, the raw files are served and day links need a build.
+SITE_DIR = Path(os.environ.get("RERUN_SITE_DIR") or ROOT / "public").resolve()
 REFRESH_LOCK = threading.Lock()
 REFRESH_TOKEN = os.environ.get("RERUN_REFRESH_TOKEN", "")
 NOTIFY_WINDOW_SECONDS = max(60, int(os.environ.get("RERUN_NOTIFY_WINDOW_SECONDS", "600")))
@@ -650,17 +652,23 @@ class RerunHandler(BaseHTTPRequestHandler):
             self.send_error(404, "Not found")
             return
         relative = Path(unquote(requested_path.lstrip("/")))
-        candidate = (ROOT / relative).resolve()
+        root = SITE_DIR if SITE_DIR.is_dir() else ROOT
+        candidate = (root / relative).resolve()
         try:
-            candidate.relative_to(ROOT)
+            candidate.relative_to(root)
         except ValueError:
             self.send_error(403, "Forbidden")
             return
+        status = 200
+        if not candidate.is_file():  # like Cloudflare Pages: /calendar is calendar.html, anything else is 404.html
+            candidate = candidate.with_name(f"{candidate.name}.html")
+        if not candidate.is_file():
+            candidate, status = root / "404.html", 404
         if not candidate.is_file():
             self.send_error(404, "Not found")
             return
         body = candidate.read_bytes()
-        self.send_response(200)
+        self.send_response(status)
         content_type = "application/xml; charset=utf-8" if candidate.suffix.lower() == ".xml" else (mimetypes.guess_type(candidate.name)[0] or "application/octet-stream")
         self.send_header("Content-Type", content_type)
         if candidate.suffix.lower() in {".html", ".js", ".css", ".json", ".webmanifest"}:

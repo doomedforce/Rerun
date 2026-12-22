@@ -242,6 +242,7 @@ python build_static.py      # or --skip-refresh to reuse the current data dir
 
 `public/` is the deployable site. (A plain `python -m http.server` won't apply
 `_redirects`; use `npx wrangler pages dev public` to preview exactly.)
+`python server.py` serves the pages in `public/`, so build once first.
 
 ## Render launch configuration (legacy)
 
@@ -298,11 +299,13 @@ send mail until a delivery provider is connected.
 
 ## Tests
 
-The standard-library parser tests run without network access:
+The tests need Python and Node 18+, and no network access:
 
 ```bash
-python3 -m unittest discover -s tests -v
+npm test
 ```
+
+`tests/test_pages.mjs` builds the pages from a tiny feed and checks headings, canonicals, event markup and links.
 
 ## Artwork
 
@@ -321,20 +324,27 @@ attribution, image-rights, and commercial-licensing terms before launch.
 
 ## Product behavior
 
-- Official-source Los Angeles browse feed with verified-snapshot outage fallback
-- Day-first browse view with previous/next navigation and a dedicated calendar page
-- Selectable month calendar with per-day screening counts and details
-- Browse requests are filtered to the selected date server-side, keeping the live payload small
-- Source links on every card and in the details modal
-- Search across title, director, genre, format, and venue
-- Quick date filters for tonight, tomorrow, this weekend, and all upcoming screenings
-- Soonest showtime or theatre sorting across the full date range
-- Save and unsave screenings with browser `localStorage`; saved cards expose ticket, calendar, and share actions, while a second Save click removes a screening
-- Film details modal with synopsis, format, venue, address, source, and notes
-- Shareable screening URLs (`?screening=...`)
-- Calendar `.ics` download from every screening detail view
-- SQLite-backed alert signup connected to the local API
-- Installable/offline shell through `manifest.json` and `service-worker.js`
+- One endless feed, day by day: each day ends in a "Coming soon" card that opens the next one, until the last show announced
+- A strip of days that follows the scroll, jumps to any day and keeps the address in step (`/`, `/day/2026-12-24`)
+- "Next up" in the header counts down to the next film to start
+- Search over every upcoming day (title, director, genre, format, theater), a theater filter, a 35mm/70mm chip and an Orange County chip (off by default)
+- `/calendar` runs from this week to the last announced show; each day opens the feed there
+- Every screening has its own page (`/screening/<id>`); from the feed it opens as a dialog at the same address. Old `?screening=` links still open
+- Saved films live in the browser (`/?view=saved`), with `.ics` download and sharing on every screening
+- All motion is switched off for people who ask their system for less of it
+- Installable, with an offline shell, through `manifest.json` and `service-worker.js`
+
+## Pages and Google Search
+
+`build_static.py` runs `prerender.js` (Node, no packages), which writes real HTML for the home page, every day, every
+screening, the calendar, about, the 404 page and `sitemap.xml`. `listing.js` holds the templates and date rules, and the
+browser uses the same file. `index.html` is the shell: its `<!--name-->` markers are where content goes.
+
+This follows [Google Search Essentials](https://developers.google.com/search/docs/essentials): the endless feed is also a
+chain of plain day links, each page has its own title, description and canonical address, and each screening page carries
+`ScreeningEvent` markup. Markup only repeats what the theater published: a show without a posted time gets a date alone.
+
+After changing `app.js`, `listing.js` or `styles.css`, bump `?v=` in `index.html` and `service-worker.js`, and `CACHE_NAME`.
 
 ## Email and event counts
 

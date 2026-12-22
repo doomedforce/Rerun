@@ -1715,6 +1715,8 @@ def pick_ticket_url(parser: PageParser, page_url: str) -> str:
     for link in parser.links:
         href = urljoin(page_url, link.get("href", ""))
         label = normalize_key(link.get("text", ""))
+        if "polic" in label or "faq" in href:  # "Ticketing + Admission Policies" is a menu link
+            continue
         if href.startswith("https://") and ("ticket" in label or "buy" in label or "veezi" in href.lower()):
             return href
     return page_url
@@ -2034,7 +2036,7 @@ def screening_format(format_name: str, title: str, venue: str) -> str:
     return " / ".join(found) or normalize_space(format_name) or VENUE_DEFAULT_FORMAT.get(venue, "") or "Format not listed"
 
 
-TITLE_FORMAT_TAIL = re.compile(r"\s+(?:in|on)\s+((?:70|35|16)\s?mm|4K)$", re.I)
+TITLE_FORMAT_TAIL = re.compile(r"\s+(?:(?:in|on)\s+(?:4K|(?:70|35|16)\s?mm)|(?:70|35|16)\s?mm)!?$", re.I)
 CAPS_KEEP = frozenset("JFK THX UHF USA NYC LAFCA UCLA RRR DJ VHS UFO TV LA AFI 3D 4K II III IV VI VII VIII IX XI XII XIII".split())
 SMALL_WORDS = frozenset("a an and as at but by for from in of on or the to vs with".split())
 
@@ -2161,7 +2163,7 @@ def make_event(
         "color": color_for(clean_title, source_id),
         "image": image,
         "imageAlt": f"Film still for {clean_title} from the {source_name} program page" if image else "",
-        "imageCredit": f"Image loaded from {source_name}; confirm commercial image rights before launch." if image else "",
+        "imageCredit": f"Image from {source_name}." if image else "",
         "imageSource": image,
         "synopsis": clean_synopsis,
         "notes": notes,
@@ -2882,6 +2884,44 @@ def parse_vidiots_showtimes(
     return results
 
 
+VIDIOTS_SHOWTIME_ITEM = re.compile(
+    r'<h2[^>]*>\s*<a[^>]*href="(?P<movie>https://vidiotsfoundation\.org/movies/[^"]+)"[^>]*>(?P<title>[^<]+)</a>'
+    r'|<li\s[^>]*data-date="(?P<date>\d+)"[^>]*>\s*<(?:a|span)\b(?P<attributes>[^>]*data-showtime_id[^>]*)>(?P<body>.*?)</li>',
+    re.I | re.S,
+)
+
+
+def vidiots_markup_showtimes(html: str, page_url: str = "", now: datetime | None = None) -> list[dict] | None:
+    """Upcoming showtimes from Vidiots' own markup, or None when the page has none.
+
+    The visible text lists every date and then every time, so only the markup says which time belongs to which day.
+    """
+
+    current = as_la(now)
+    if "data-showtime_id" not in html:
+        return None
+    results: list[dict] = []
+    movie, title = page_url, ""
+    for match in VIDIOTS_SHOWTIME_ITEM.finditer(html):
+        if match.group("movie"):
+            movie, title = match.group("movie"), normalize_space(unescape(match.group("title")))
+            continue
+        clock = TIME_RE.search(match.group("body"))
+        if not clock:
+            continue
+        hour, minute = parse_time(clock.group("hour"), clock.group("minute"), clock.group("meridiem"))
+        day = datetime.fromtimestamp(int(match.group("date")), LA_TZ)
+        start_at = datetime(day.year, day.month, day.day, hour, minute, tzinfo=LA_TZ)
+        if start_at <= current:
+            continue
+        href = re.search(r'href="(https://[^"]+)"', match.group("attributes"))
+        notes = ""
+        if "sold-out" in match.group("attributes"):
+            notes = "Sold out online, limited walk-ups at the box office" if "walk-up" in match.group("body").lower() else "Sold out"
+        results.append({"title": title, "pageUrl": movie, "startAt": start_at, "notes": notes, "ticketUrl": href.group(1) if href else ""})
+    return results
+
+
 def discover_vidiots_movie_urls(html: str, base_url: str = VIDIOTS_URL) -> list[str]:
     """Find official Vidiots movie pages linked from the coming-soon index."""
 
@@ -2932,9 +2972,12 @@ def parse_vidiots_listing(html: str, base_url: str = VIDIOTS_URL, now: datetime 
     """Parse Vidiots' index cards when dates and times are server-rendered."""
 
     current = as_la(now)
+    from_markup = vidiots_markup_showtimes(html, now=current)
+    if from_markup is not None:
+        return [entry for entry in from_markup if entry["title"]]
     parser = parse_html(html)
     links: list[tuple[str, str]] = []
-    generic_labels = {"more info", "learn more", "read more", "details", "tickets", "buy tickets"}
+    generic_labels = {"more info", "learn more", "read more", "details", "see details", "tickets", "buy tickets"}
     for link in parser.links:
         page_url = urljoin(base_url, link.get("href", "")).split("#", 1)[0]
         parsed = urlsplit(page_url)
@@ -3106,9 +3149,11 @@ def parse_vidiots_movie_detail(html: str, page_url: str, now: datetime | None = 
         if any(marker in lowered for marker in ("q&a", "special guest", "sold out", "matinee", "midnight", "35mm", "16mm", "dcp")) and len(line) <= 80 and not line.startswith(("*", "Watch trailer", "Dates with", "Format:")) and title not in line and "Vidiots" not in line:
             note_lines.append(line)
     notes = " · ".join(dict.fromkeys(note_lines))[:220]
+    from_markup = vidiots_markup_showtimes(html, page_url, now)
     return {
         "title": title,
-        "showtimes": parse_vidiots_showtimes(lines, now, parser.links, page_url),
+        "hasSchedule": from_markup is not None,
+        "showtimes": from_markup if from_markup is not None else parse_vidiots_showtimes(lines, now, parser.links, page_url),
         "director": first_label_value(lines, ("Director", "Directed by")),
         "year": year_label or (year_matches[-1] if year_matches else ""),
         # the spec line alone: the rest of the page advertises DVDs and other prints
@@ -5590,6 +5635,7 @@ def _scrape_vidiots(current: datetime, fetcher: CachedFetcher, force: bool) -> d
     # then into each linked movie page. Individual movie pages are the most
     # specific source for dates and times; listing cards remain a fallback for
     # pages that are temporarily unavailable or omit their showtime markup.
+    dated_entries: list[dict] = []
     listing_pages = [VIDIOTS_HOME_URL, VIDIOTS_URL]
     seen_listing_pages: set[str] = set()
     while listing_pages and len(seen_listing_pages) < 4:
@@ -5606,10 +5652,15 @@ def _scrape_vidiots(current: datetime, fetcher: CachedFetcher, force: bool) -> d
             elif source_page_url == VIDIOTS_HOME_URL:
                 source_page_url = listing_page
             movie_urls.extend(discover_vidiots_movie_urls(listing_html, listing_page))
-            listing_entries.extend(parse_vidiots_listing(listing_html, listing_page, current))
+            if "data-showtime_id" in listing_html:
+                dated_entries.extend(parse_vidiots_listing(listing_html, listing_page, current))
+            else:
+                listing_entries.extend(parse_vidiots_listing(listing_html, listing_page, current))
         except Exception as error:
             warnings.append(f"{listing_page}: {error}")
 
+    # The home page's cards don't say which day a time is for; use them only when no page does.
+    listing_entries = dated_entries or listing_entries
     movie_urls = list(dict.fromkeys(movie_urls))[:DEFAULT_MAX_DETAIL_EVENTS]
     if not movie_urls:
         warnings.append("Official Vidiots: no official movie pages discovered")
@@ -5644,7 +5695,7 @@ def _scrape_vidiots(current: datetime, fetcher: CachedFetcher, force: bool) -> d
         if details.get("title") and details.get("showtimes")
         for showtime in details["showtimes"]
     ]
-    detail_pages_with_schedule = {entry["pageUrl"] for entry in detail_entries}
+    detail_pages_with_schedule = {url for url, details in detail_cache.items() if details.get("hasSchedule")} | {entry["pageUrl"] for entry in detail_entries}
     if detail_entries:
         # Do not let a less-specific listing card duplicate or override the
         # authoritative schedule from the same official movie page.

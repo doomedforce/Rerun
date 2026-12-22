@@ -2,99 +2,66 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#080807" />
-  <meta name="description" content="Rerun helps you find verified repertory film screenings in Los Angeles." />
-  <meta name="robots" content="index,follow" />
-  <meta name="rerun-build" content="2026-10-28-oc2" />
-  <title>Rerun — Find the next great screening.</title>
-  <link rel="canonical" href="https://1rerun.com/" />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Rerun" />
-  <meta property="og:title" content="Rerun — Find the next great screening." />
-  <meta property="og:description" content="Verified repertory film screenings across Los Angeles." />
-  <meta property="og:url" content="https://1rerun.com/" />
-  <meta property="og:image" content="https://1rerun.com/assets/rerun-mark.png?v=20261102-logo" />
-  <meta property="og:image:alt" content="Rerun repertory film guide mark" />
-  <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Rerun — Find the next great screening." />
-  <meta name="twitter:description" content="Verified repertory film screenings across Los Angeles." />
-  <meta name="twitter:image" content="https://1rerun.com/assets/rerun-mark.png?v=20261102-logo" />
+  <!--meta-->
+  <title>Los Angeles repertory film screenings tonight | Rerun</title>
+  <!--/meta-->
   <link rel="icon" href="/favicon.svg?v=20261102-logo" type="image/svg+xml" />
   <link rel="alternate icon" href="/assets/rerun-mark.png?v=20261102-logo" type="image/png" />
   <link rel="apple-touch-icon" href="/assets/rerun-mark.png?v=20261102-logo" />
   <link rel="manifest" href="/manifest.json?v=20261102-logo" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:opsz,wght,SOFT,WONK@9..144,400..700,0..100,0..1&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261221" />
-  <script src="/app.js?v=20261221" defer></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Fraunces:ital,opsz,wght,SOFT@0,9..144,400..600,50;1,9..144,400..600,50&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=20261222" />
+  <script src="/listing.js?v=20261222" defer></script>
+  <script src="/app.js?v=20261222" defer></script>
 </head>
-<body>
-  <div class="grain" aria-hidden="true"></div>
+<body data-page="home">
+  <a class="skip" href="#main">Skip to the films</a>
   <header class="site-header">
-    <a class="brand" href="#top" aria-label="Rerun home"><svg class="brand-logo" viewBox="0 0 420 80" role="img" aria-label="Rerun"><g transform="translate(6 14)"><path fill="#E4B65A" d="M6 5h10v42H6z"/><path fill="#E4B65A" d="M16 5h15c8.8 0 14.5 4.5 14.5 11.5 0 5-3 8.9-8.2 10.7L47 47H35.7l-9-16.4H16V22h9.5c4.1 0 6.5-1.7 6.5-5s-2.4-5-6.5-5H16z"/><path fill="#E65334" d="M16 12h9.5c4.1 0 6.5 1.7 6.5 5 0 1.8-.8 3.1-2.2 4.1H16z"/><path fill="#E65334" d="M27 30h8.7L47 47H35.7z"/><g fill="#080807"><rect x="8" y="8" width="6" height="4" rx="1"/><rect x="8" y="16" width="6" height="4" rx="1"/><rect x="8" y="24" width="6" height="4" rx="1"/><rect x="8" y="32" width="6" height="4" rx="1"/><rect x="8" y="40" width="6" height="4" rx="1"/></g></g><text x="76" y="59" fill="#F3EAD8" stroke="#E4B65A" stroke-width="0.8" paint-order="stroke fill" font-family="Fraunces, Georgia, serif" font-size="55" font-weight="600" letter-spacing="-3.5">Rerun</text></svg></a>
-    <nav aria-label="Main navigation">
-      <button class="nav-link active" type="button" data-view="browse">Browse</button>
-      <a class="nav-link" href="calendar.html">Calendar</a>
-      <button class="nav-link" type="button" data-view="saved">Saved <span class="saved-count" aria-label="saved films count">0</span></button>
-      <a class="nav-link" href="#about">About</a>
+    <a class="brand" href="/" aria-label="Rerun home"><svg class="brand-logo" viewBox="0 0 420 80" role="img" aria-label="Rerun"><g transform="translate(6 14)"><path fill="#E4B65A" d="M6 5h10v42H6z"/><path fill="#E4B65A" d="M16 5h15c8.8 0 14.5 4.5 14.5 11.5 0 5-3 8.9-8.2 10.7L47 47H35.7l-9-16.4H16V22h9.5c4.1 0 6.5-1.7 6.5-5s-2.4-5-6.5-5H16z"/><path fill="#E65334" d="M16 12h9.5c4.1 0 6.5 1.7 6.5 5 0 1.8-.8 3.1-2.2 4.1H16z"/><path fill="#E65334" d="M27 30h8.7L47 47H35.7z"/><g fill="#080807"><rect x="8" y="8" width="6" height="4" rx="1"/><rect x="8" y="16" width="6" height="4" rx="1"/><rect x="8" y="24" width="6" height="4" rx="1"/><rect x="8" y="32" width="6" height="4" rx="1"/><rect x="8" y="40" width="6" height="4" rx="1"/></g></g><text x="76" y="59" fill="#F3EAD8" stroke="#E4B65A" stroke-width="0.8" paint-order="stroke fill" font-family="Fraunces, Georgia, serif" font-size="55" font-weight="600" letter-spacing="-1.5">Rerun</text></svg></a>
+    <nav aria-label="Main">
+      <a href="/calendar" data-nav="calendar">Calendar</a>
+      <a href="/?view=saved" data-nav="saved">Saved<span class="saved-count" hidden></span></a>
+      <a href="/about" data-nav="about">About</a>
     </nav>
-    <button class="menu-button" type="button" aria-expanded="false" aria-controls="mobile-nav"><span></span><span></span><span class="sr-only">Open menu</span></button>
-    <div class="mobile-nav" id="mobile-nav" hidden>
-      <button class="nav-link active" type="button" data-view="browse">Browse</button>
-      <a class="nav-link" href="calendar.html">Calendar</a>
-      <button class="nav-link" type="button" data-view="saved">Saved <span class="saved-count">0</span></button>
-      <a class="nav-link" href="#about">About</a>
-    </div>
   </header>
 
-  <main id="top">
-    <section class="hero">
-      <div class="hero-main">
-        <div class="hero-copy">
-          <h1>See it big<br><em>this time.</em></h1>
-          <p>Rerun makes it easy to find the films you love—or missed—playing on a big screen near you.</p>
-        </div>
+  <!--main--><main id="main">
+    <!--hero--><section class="hero">
+      <div class="hero-copy">
+        <h1>See it big <em>tonight in Los Angeles.</em></h1>
+        <p>Repertory and revival screenings from <!--theaters-->every theater worth the drive<!--/theaters-->, in one place and checked every hour.</p>
       </div>
-      <div class="hero-bottom"><a href="#screenings">Find a screening <span>↓</span></a></div>
-    </section>
+      <div class="next-up" id="next-up"><!--next-up--><!--/next-up--></div>
+    </section><!--/hero-->
 
-    <section class="browse" id="screenings" aria-labelledby="browse-title">
-      <div class="section-top"><div><h2 id="browse-title">What's on<br><em id="browse-day-word">tonight.</em></h2></div></div>
-      <div class="toolbar">
-        <label class="search-box"><span class="sr-only">Search films, directors, or venues</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input id="search-input" type="search" placeholder="Search films, directors, venues" autocomplete="off" /></label><label class="sort-control" for="sort-select"><span>Order by</span><select id="sort-select"><option value="time">Soonest showtime</option><option value="venue">Theatre</option></select></label>
-        <div class="day-navigator" aria-label="Choose screening day"><button class="day-arrow" type="button" id="day-prev" aria-label="Previous day">←</button><div class="day-label"><span class="eyebrow" id="day-kicker">Today</span><strong id="day-label">Loading date</strong></div><button class="day-arrow" type="button" id="day-next" aria-label="Next day">→</button><a class="calendar-button" href="calendar.html">Calendar <span>↗</span></a></div>
+    <div class="browse">
+      <div class="filters">
+        <label class="search"><span class="sr-only">Search films, directors or theaters</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.6 15.6 4.9 4.9"/></svg><input id="search" type="search" placeholder="Search films, directors, theaters" autocomplete="off" /></label>
+        <label class="pick"><span class="sr-only">Theater</span><select id="venue"><option value="">All theaters</option></select></label>
+        <button class="chip" type="button" data-toggle="filmOnly" aria-pressed="false" title="Only screenings on 35mm or 70mm film">35mm and 70mm</button>
+        <button class="chip" type="button" data-toggle="showOc" aria-pressed="false" title="Adds The Frida Cinema in Santa Ana and the Lido Theater in Newport Beach">Orange County</button>
+        <p class="status" id="status" role="status">Checking listings</p>
       </div>
-      <div class="date-filters" role="group" aria-label="Quick date filters"><button class="date-filter active" type="button" data-date-filter="today" aria-pressed="true">Tonight</button><button class="date-filter" type="button" data-date-filter="tomorrow" aria-pressed="false">Tomorrow</button><button class="date-filter" type="button" data-date-filter="weekend" aria-pressed="false">This weekend</button><button class="date-filter" type="button" data-date-filter="upcoming" aria-pressed="false">All upcoming</button><button class="oc-toggle" type="button" aria-pressed="false" title="Adds The Frida Cinema (Santa Ana) and the Lido Theater (Newport Beach)">Show Orange County</button><button class="film-toggle" type="button" aria-pressed="false" title="Only screenings on 35mm or 70mm film">35mm / 70mm</button></div>
-      <div class="listing-meta"><p id="result-count">Loading listings…</p><div class="feed-health"><span class="data-status" id="data-status" role="status" aria-live="polite">Checking official listings…</span></div></div>
-      <div class="screening-grid" id="screening-grid" aria-live="polite"><div class="screening-card is-skeleton" aria-hidden="true"></div><div class="screening-card is-skeleton" aria-hidden="true"></div><div class="screening-card is-skeleton" aria-hidden="true"></div><div class="screening-card is-skeleton" aria-hidden="true"></div><div class="screening-card is-skeleton" aria-hidden="true"></div><div class="screening-card is-skeleton" aria-hidden="true"></div></div>
-      <div class="calendar-view" id="calendar-view" hidden>
-        <div class="calendar-heading">
-          <div><h3 id="calendar-title">Upcoming screenings</h3></div>
-          <div class="calendar-controls"><button type="button" id="calendar-prev" aria-label="Previous month">←</button><button type="button" id="calendar-next" aria-label="Next month">→</button></div>
-        </div>
-        <div class="calendar-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
-        <div class="calendar-grid" id="calendar-grid" role="grid" aria-label="Screening calendar"></div>
-        <div class="calendar-selection" id="calendar-selection" aria-live="polite"></div>
-        <div class="calendar-screening-grid screening-grid" id="calendar-screening-grid"></div>
-      </div>
-      <div class="empty-state" id="empty-state" hidden><div>◌</div><h3>No screenings found.</h3><p>Try a different city, date, or search term.</p><button type="button" id="clear-filters">Clear filters</button></div>
+      <nav class="rail" id="rail" aria-label="Days"><!--rail--><!--/rail--></nav>
+      <div id="feed"><!--feed--><section class="day"><ol class="films"><li class="film is-skeleton" aria-hidden="true"></li><li class="film is-skeleton" aria-hidden="true"></li><li class="film is-skeleton" aria-hidden="true"></li><li class="film is-skeleton" aria-hidden="true"></li><li class="film is-skeleton" aria-hidden="true"></li><li class="film is-skeleton" aria-hidden="true"></li></ol></section><!--/feed--></div>
+      <!--next-day--><!--/next-day-->
+      <div id="sentinel" aria-hidden="true"></div>
+      <p class="feed-end" id="feed-end" hidden>That’s everything the theaters have announced so far. New films are added every hour.</p>
+    </div>
+
+    <section class="intermission" id="intermission" aria-labelledby="intermission-title">
+      <div><h2 id="intermission-title"><em>Intermission</em></h2><p>One email a week, with a screening worth seeing for each of the next seven days.</p></div>
+      <form id="newsletter-form"><label class="sr-only" for="email">Email address</label><div class="email-field"><input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required /><button class="button is-main" type="submit">Join the list</button></div><label class="honeypot" aria-hidden="true">Leave this field blank<input name="website" type="text" tabindex="-1" autocomplete="off" /></label><small id="form-message" role="status"></small></form>
     </section>
+  </main><!--/main-->
 
-    <section class="about" id="about" aria-labelledby="about-title">
-      <div class="about-grid"><h2 id="about-title">A better way to<br><em>go see a movie.</em></h2><div><p class="about-lead">The films worth leaving the house for are often the hardest to find.</p><p>Rerun brings repertory programs, revival screenings, filmmaker series, and local cinema calendars into one calm, useful place. No endless venue tabs. No discovering the perfect screening after it already happened.</p><p class="image-note">Every listing links back to its source.</p><ul class="source-list" aria-label="Official screening sources"><li><a href="https://www.americancinematheque.com/now-showing/" target="_blank" rel="noopener noreferrer">American Cinematheque</a> (Egyptian, Aero, Los Feliz 3)</li><li><a href="https://ticketing.uswest.veezi.com/sessions/?siteToken=fmtswb0qqbym3de6c4bbsqj89m" target="_blank" rel="noopener noreferrer">New Beverly Cinema</a></li><li><a href="https://www.vistatheaterhollywood.com/schedule/" target="_blank" rel="noopener noreferrer">Vista Theater Hollywood</a></li><li><a href="https://vidiotsfoundation.org/coming-soon/" target="_blank" rel="noopener noreferrer">Vidiots</a></li><li><a href="https://wearebraindead.com/pages/programming" target="_blank" rel="noopener noreferrer">Brain Dead Studios</a></li><li><a href="https://www.academymuseum.org/en/calendar?programTypes=16i3uOYQwism7sMDhIQr2O" target="_blank" rel="noopener noreferrer">Academy Museum</a></li><li><a href="https://ticketing.uswest.veezi.com/sessions/?siteToken=tez3prscsvfbagchhkxbevjwk8" target="_blank" rel="noopener noreferrer">Fine Arts Theatre</a></li><li><a href="https://www.lafilmforum.org/schedule/" target="_blank" rel="noopener noreferrer">Los Angeles Filmforum</a></li><li><a href="https://www.oldtownmusichall.org/home/" target="_blank" rel="noopener noreferrer">Old Town Music Hall</a></li><li><a href="https://www.cinema.ucla.edu/events/" target="_blank" rel="noopener noreferrer">UCLA Film &amp; Television Archive</a></li><li><a href="https://arttheatrelongbeach.org/" target="_blank" rel="noopener noreferrer">Art Theatre Long Beach</a></li><li><a href="https://thefridacinema.org/" target="_blank" rel="noopener noreferrer">The Frida Cinema</a></li><li><a href="https://www.thelidotheater.com/events" target="_blank" rel="noopener noreferrer">Lido Theater</a></li></ul></div></div>
-      <p class="image-note tmdb-attribution">Fallback poster art is supplied by <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-    </section>
-
-    <section class="newsletter" aria-labelledby="newsletter-title"><div><h2 id="newsletter-title">Join the<br><em>list.</em></h2></div><form id="newsletter-form"><label for="email">One email a week, with a screening worth seeing for each of the next seven days.</label><div class="email-field"><input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required /><button type="submit" aria-label="Join the Rerun list">↗</button></div><label class="honeypot" for="website" aria-hidden="true">Leave this field blank<input id="website" name="website" type="text" tabindex="-1" autocomplete="off" /></label><small id="form-message" role="status"></small></form></section>
-  </main>
-
-  <dialog id="screening-dialog"><button class="dialog-close" type="button" aria-label="Close screening details">×</button><div id="dialog-content"></div></dialog>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <footer><span class="footer-brand"><svg class="footer-mark" viewBox="0 0 52 52" aria-hidden="true"><path fill="#E4B65A" d="M6 5h10v42H6z"/><path fill="#E4B65A" d="M16 5h15c8.8 0 14.5 4.5 14.5 11.5 0 5-3 8.9-8.2 10.7L47 47H35.7l-9-16.4H16V22h9.5c4.1 0 6.5-1.7 6.5-5s-2.4-5-6.5-5H16z"/><path fill="#E65334" d="M16 12h9.5c4.1 0 6.5 1.7 6.5 5 0 1.8-.8 3.1-2.2 4.1H16z"/><path fill="#E65334" d="M27 30h8.7L47 47H35.7z"/><g fill="#080807"><rect x="8" y="8" width="6" height="4" rx="1"/><rect x="8" y="16" width="6" height="4" rx="1"/><rect x="8" y="24" width="6" height="4" rx="1"/><rect x="8" y="32" width="6" height="4" rx="1"/><rect x="8" y="40" width="6" height="4" rx="1"/></g></svg><span>Rerun / by <a href="https://ameerh.net/" target="_blank" rel="noopener">Ameer Hassan</a></span></span><a class="instagram-link" href="https://www.instagram.com/1rerun/" target="_blank" rel="noopener noreferrer" aria-label="Follow Rerun on Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17.5" cy="6.8" r="1"></circle></svg><span>Instagram</span></a><a href="https://trailermath.com" target="_blank" rel="noopener">Also by Ameer: Trailer Math</a><a href="#top">Back to top ↑</a></footer>
-
-  <template id="screening-card-template"><article class="screening-card"><div class="card-poster"><img class="poster-image" alt="" loading="lazy" /><span class="poster-kicker"></span><button class="poster-title title-action" type="button"></button><small class="poster-format"></small><button class="save-button" type="button" aria-label="Save screening"><span>♡</span></button></div><div class="card-body"><div class="card-heading"><div><h3><button class="film-title title-action" type="button"></button></h3><p class="film-meta"></p></div><span class="distance"></span></div><div class="card-showing"><span class="showing-date"></span><strong class="showing-time"></strong><span class="showing-venue"></span></div><div class="card-actions"><button class="save-screening-button" type="button" aria-pressed="false"><span class="save-text-label">Save</span><span class="save-text-icon" aria-hidden="true">♡</span></button><button class="details-button" type="button">Details <span>↗</span></button><a class="ticket-link" target="_blank" rel="noopener noreferrer">Tickets &amp; details <span>↗</span></a></div><div class="saved-actions" hidden><button class="card-quick-button calendar-card-button" type="button">Add to calendar ↓</button><button class="card-quick-button share-card-button" type="button">Share ↗</button></div></div></article></template>
+  <dialog id="screening-dialog" aria-label="Screening details"><button class="dialog-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div id="dialog-content"></div></dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <footer><span class="footer-brand"><svg class="footer-mark" viewBox="0 0 52 52" aria-hidden="true"><path fill="#E4B65A" d="M6 5h10v42H6z"/><path fill="#E4B65A" d="M16 5h15c8.8 0 14.5 4.5 14.5 11.5 0 5-3 8.9-8.2 10.7L47 47H35.7l-9-16.4H16V22h9.5c4.1 0 6.5-1.7 6.5-5s-2.4-5-6.5-5H16z"/><path fill="#E65334" d="M16 12h9.5c4.1 0 6.5 1.7 6.5 5 0 1.8-.8 3.1-2.2 4.1H16z"/><path fill="#E65334" d="M27 30h8.7L47 47H35.7z"/><g fill="#080807"><rect x="8" y="8" width="6" height="4" rx="1"/><rect x="8" y="16" width="6" height="4" rx="1"/><rect x="8" y="24" width="6" height="4" rx="1"/><rect x="8" y="32" width="6" height="4" rx="1"/><rect x="8" y="40" width="6" height="4" rx="1"/></g></svg><span>Rerun, by <a href="https://ameerh.net/" target="_blank" rel="noopener">Ameer Hassan</a></span></span><a class="instagram-link" href="https://www.instagram.com/1rerun/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17.5" cy="6.8" r="1"></circle></svg><span>Instagram</span></a><a href="https://trailermath.com" target="_blank" rel="noopener">Also by Ameer: Trailer Math</a><a href="#main">Back to top</a></footer>
 </body>
 </html>

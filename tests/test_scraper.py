@@ -1588,6 +1588,22 @@ class ScraperTests(unittest.TestCase):
             ["19:00"],
         )
 
+    def test_vidiots_times_belong_to_the_day_in_their_markup(self):
+        # The page prints all its dates, then all its times: read as text, every time landed on the last date.
+        def item(day, clock, extra="", note=""):
+            stamp = int(datetime(2026, 9, day, 3, tzinfo=scraper.LA_TZ).timestamp())
+            return f'<li data-date="{stamp}"><a href="https://vidiotsfoundation.org/purchase/{day}/" data-showtime_id="{day}" class="showtime {extra}"> {clock} {note}</a></li>'
+        shows = item(11, "4:00 pm") + item(12, "7:00 pm", "sold-out", "Limited Walk-Ups*")
+        html = f"""<html><a href="/faq/ticketing-admission-policies/">Ticketing + Admission Policies</a>
+        <h1>Coming Soon</h1><h2><a href="https://vidiotsfoundation.org/movies/club-kid/">Club Kid</a></h2>
+        <ul><li class="show-date" data-date="1"><span>Fri, Sep 11</span></li><li class="show-date" data-date="2"><span>Sat, Sep 12</span></li></ul><ol>{shows}</ol></html>"""
+        expected = [("2026-09-11 16:00", "https://vidiotsfoundation.org/purchase/11/", ""), ("2026-09-12 19:00", "https://vidiotsfoundation.org/purchase/12/", "Sold out online, limited walk-ups at the box office")]
+        listing = scraper.parse_vidiots_listing(html, now=NOW)
+        self.assertEqual([(f"{e['startAt']:%Y-%m-%d %H:%M}", e["ticketUrl"], e["notes"]) for e in listing], expected)
+        self.assertEqual({e["title"] for e in listing}, {"Club Kid"})
+        detail = scraper.parse_vidiots_movie_detail(html.replace("Coming Soon", "Club Kid"), "https://vidiotsfoundation.org/movies/club-kid/", NOW)
+        self.assertEqual([f"{e['startAt']:%Y-%m-%d %H:%M}" for e in detail["showtimes"]], ["2026-09-11 16:00", "2026-09-12 19:00"])
+
     def test_vidiots_traversal_discovers_upcoming_listing_pages(self):
         self.assertEqual(
             scraper.discover_vidiots_traversal_urls(VIDIOTS_HOME_HTML),

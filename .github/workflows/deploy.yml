@@ -29,7 +29,7 @@ jobs:
       - run: pip install --quiet pillow
 
       - name: Run the tests
-        run: python -m unittest discover -s tests && node tests/test_functions.mjs && node --check app.js
+        run: python -m unittest discover -s tests && node tests/test_functions.mjs && node tests/test_pages.mjs && node --check app.js
 
       - name: Restore state from the last run
         uses: actions/cache/restore@v4

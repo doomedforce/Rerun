@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "python server.py",
-    "test": "python -m unittest discover -s tests && node --check app.js && node tests/test_functions.mjs"
+    "test": "python -m unittest discover -s tests && node --check app.js && node tests/test_functions.mjs && node tests/test_pages.mjs"
   },
   "engines": {
     "node": ">=18"
