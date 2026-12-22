@@ -136,13 +136,14 @@ def write_site(payload: dict) -> None:
 
 
 def deploy_needed(payload: dict) -> bool:
-    """Compare listings (not timestamps) with the last successful deploy.
+    """Compare the listings (not timestamps) and the code with the last successful deploy.
 
     The new state goes to pending-deploy.json; the workflow renames it to
     last-deploy.json only after Cloudflare accepts the upload.
     """
 
-    digest = hashlib.sha1(json.dumps(payload["data"], sort_keys=True).encode("utf-8")).hexdigest()
+    version = os.environ.get("GITHUB_SHA", "")  # a push that only changes pages must publish too
+    digest = hashlib.sha1((version + json.dumps(payload["data"], sort_keys=True)).encode("utf-8")).hexdigest()
     previous = server.read_json(DEPLOY_STATE.name, {})
     now = datetime.now(timezone.utc)
     try:
