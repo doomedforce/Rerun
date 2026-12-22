@@ -223,6 +223,35 @@ dialog::backdrop { background: rgba(4, 4, 3, .74); backdrop-filter: blur(12px); 
 .lost { display: grid; gap: 1.4rem; place-content: center; justify-items: center; min-height: 68vh; padding: 2rem var(--pad); color: var(--dim); text-align: center; }
 .lost h1 { color: var(--paper); }
 
+/* Theaters */
+.page-head p a { text-decoration: underline; text-decoration-color: var(--line-strong); }
+.page-head p a:hover, .film-where a:hover { color: var(--gold); }
+.page-head p { max-width: 46rem; }
+.page-head .small { margin-top: .3rem; color: var(--smoke); font-size: .92rem; }
+.theater .day-head p:empty, .theater .film-where { display: none; }
+.theaters { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; padding: 0 var(--pad); }
+.theaters a { display: block; height: 100%; padding: 1.1rem 1.2rem 1.2rem; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--smoke); transition: border-color .25s, transform .35s var(--ease); }
+.theaters a:hover { border-color: var(--gold); transform: translateY(-3px); }
+.theaters strong { display: block; color: var(--paper); font: 480 1.45rem/1.2 var(--serif); letter-spacing: -.015em; }
+.theater-stills { display: flex; gap: .4rem; height: 92px; margin-bottom: 1rem; }
+.theater-stills img { width: 62px; height: 92px; border-radius: 7px; object-fit: cover; }
+
+/* Double features: two films and the wait between them */
+.pairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 1rem; }
+.pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: .9rem; padding: 1.1rem; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+.pair-film { min-width: 0; color: var(--smoke); font-size: .9rem; line-height: 1.4; }
+.pair-film .poster { margin-bottom: .7rem; }
+.pair-film strong { display: block; color: var(--paper); font: 500 1.1rem/1.2 var(--serif); }
+.pair-film:hover strong { color: var(--gold); }
+.pair-gap { display: grid; align-content: center; justify-items: center; width: 4rem; height: 0; padding-top: 58%; margin: auto 0; color: var(--smoke); font-size: .82rem; line-height: 1.25; text-align: center; }
+.pair-gap b { color: var(--gold); font: 480 1.7rem/1.1 var(--serif); }
+.pairings { margin-top: 1.5rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.pairings h3 { font: 480 1.25rem/1.2 var(--serif); letter-spacing: -.01em; }
+.pairings ul { display: grid; gap: .8rem; margin-top: .8rem; }
+.pairings a:hover strong { color: var(--gold); }
+.pairings li span { display: block; color: var(--smoke); font-size: .9rem; }
+.last-chance { color: var(--gold); font: italic 500 1.02rem/1 var(--serif); white-space: nowrap; }
+
 /* Calendar */
 #calendar { padding: 0 var(--pad) 4rem; }
 #calendar h2 { position: sticky; top: 0; z-index: 3; margin: 0 calc(var(--pad) * -1); padding: 1.4rem var(--pad) .8rem; background: linear-gradient(var(--night) 78%, transparent); font-size: 2.2rem; }
@@ -262,6 +291,7 @@ footer a:hover { color: var(--gold); }
 }
 /* Phones: films become a list, and the first ones show without scrolling */
 @media (max-width: 680px) {
+  .nav-wide { display: none; }
   .site-header { padding-block: .8rem; }
   .brand-logo { width: 116px; height: 22px; }
   .hero { grid-template-columns: 1fr; gap: 1.2rem; padding-block: .5rem 1.3rem; }

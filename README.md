@@ -329,6 +329,9 @@ attribution, image-rights, and commercial-licensing terms before launch.
 - "Next up" in the header counts down to the next film to start
 - Search over every upcoming day (title, director, genre, format, theater), a theater filter, a 35mm/70mm chip and an Orange County chip (off by default)
 - `/calendar` runs from this week to the last announced show; each day opens the feed there
+- `/theaters` and `/theater/<name>`: one page per theater with everything it has announced. A theater with nothing on keeps its page, out of Google
+- `/double-features`, and "Make it a double feature" on each film: pairs with 15 to 90 minutes between them (30 to 90 on foot, in the same neighborhood). Only films with a posted run time can come first (`runtime`, read from the theaters' film pages)
+- "Last chance" marks the final announced show of a film that has played on an earlier day, within two weeks (`mark_last_chances` in `refresh.py`; `film-runs.json` remembers runs between refreshes)
 - Every screening has its own page (`/screening/<id>`); from the feed it opens as a dialog at the same address. Old `?screening=` links still open
 - Saved films live in the browser (`/?view=saved`), with `.ics` download and sharing on every screening
 - All motion is switched off for people who ask their system for less of it
@@ -337,7 +340,7 @@ attribution, image-rights, and commercial-licensing terms before launch.
 ## Pages and Google Search
 
 `build_static.py` runs `prerender.js` (Node, no packages), which writes real HTML for the home page, every day, every
-screening, the calendar, about, the 404 page and `sitemap.xml`. `listing.js` holds the templates and date rules, and the
+screening, every theater, double features, the calendar, about, the 404 page and `sitemap.xml`. `listing.js` holds the templates and date rules, and the
 browser uses the same file. `index.html` is the shell: its `<!--name-->` markers are where content goes.
 
 This follows [Google Search Essentials](https://developers.google.com/search/docs/essentials): the endless feed is also a

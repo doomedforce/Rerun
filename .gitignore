@@ -5,4 +5,5 @@ __pycache__/
 data/cache/
 data/.*
 data/worker-state.json
+data/film-runs.json
 .taste-skill/

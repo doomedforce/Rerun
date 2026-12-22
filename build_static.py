@@ -87,9 +87,15 @@ def build_payload() -> dict | None:
         ),
         key=server.iso_sort_value,
     )
+    # Nothing on the site or in the weekly email reads these, and they are a third of the download.
+    unused = ("imageAlt", "imageCredit", "imageSource", "distance", "date", "dateGroup", "sourceLabel", "sourceLastChecked")
     return {
-        "data": data,
-        "meta": server.feed_meta("los-angeles", data, catalog.get("venues", []), sources, meta, serving_last_verified),
+        "data": [{key: value for key, value in item.items() if key not in unused} for item in data],
+        "meta": {
+            **server.feed_meta("los-angeles", data, catalog.get("venues", []), sources, meta, serving_last_verified),
+            # every theater, so one with nothing on keeps its page
+            "venues": [{key: venue.get(key, "") for key in ("name", "neighborhood", "address")} for venue in refresh.official_venues()],
+        },
     }
 
 
@@ -110,8 +116,6 @@ def write_site(payload: dict) -> None:
         if original and original not in mirrored:
             mirrored[original] = mirror_image(original)
         item["image"] = mirrored.get(original, "")
-        if not item["image"]:
-            item.pop("imageAlt", None)
     used = set(path.rsplit("/", 1)[-1] for path in mirrored.values() if path)
     for stale in IMAGE_CACHE.glob("*.jpg") if IMAGE_CACHE.exists() else []:
         if stale.name not in used:

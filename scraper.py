@@ -1996,6 +1996,64 @@ def event_notes(lines: list[str], venue_name: str) -> str:
     return ""
 
 
+SYNOPSIS_SOURCE_MAX = 1500  # read this much, so clean_synopsis can drop notices and still end on a whole sentence
+SYNOPSIS_MAX = 520
+SYNOPSIS_NOTICES = re.compile(r"While our allotment of advance tickets.*?per person\.\s*|\s*_{4,}.*$|\s*We are pleased to invite AMPAS.*$|\s*Picks from the Video Store.*$", re.S)
+NOT_PROSE = re.compile(r"(?:in person|guest speaker|director|syndicated|tickets?|note|preserved|print from|programmed|made possible|conversation following)\b", re.I)
+
+
+def clean_synopsis(text: str) -> str:
+    """The film's description without box-office notices, cut at the end of a sentence."""
+    text = normalize_space(SYNOPSIS_NOTICES.sub("", normalize_space(text)))
+    if len(text) <= SYNOPSIS_MAX:
+        return text
+    text = text[:SYNOPSIS_MAX]
+    sentences = re.match(r".{160,}[.!?][”\"’)]*(?=\s)", text, re.S)
+    return sentences.group(0) if sentences else text.rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…"
+
+
+def first_prose(lines: list[str]) -> str:
+    """The first real paragraph of a page whose text also holds menus, credits and ticket rules."""
+    return next((line for line in lines if len(line) >= 90 and not NOT_PROSE.match(line)), "")
+
+
+def show_content(html: str) -> str:
+    """The description on a Vidiots or Brain Dead film page, without its credits."""
+    block = re.search(r'<div class="show-content">(.*?)</div>', html, re.S)
+    paragraphs = re.findall(r"<p[^>]*>(.*?)(?=<p[^>]*>|</p>|$)", block.group(1), re.S) if block else []
+    texts = [normalize_space(unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br[^>]*>", " ", part)))) for part in paragraphs]
+    return " ".join(part for part in texts if part and not re.match(r"(?:screenwriter|producer|director|cinematograph|composer|editor)s?\b\s*:", part, re.I))
+
+
+RUNTIME = re.compile(r"run(?:ning)?\s?time:?\s*(?:(\d)\s?h(?:rs?|ours?)?\s*(\d{1,2})?|(\d{2,3})\s*min)", re.I)
+
+
+def runtime_minutes(html: str) -> int:
+    """The film's length, or 0 when the page gives none or several (a double bill, a shorts program)."""
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.S | re.I)))
+    found = {int(hours) * 60 + int(minutes or 0) if hours else int(only) for hours, minutes, only in RUNTIME.findall(text)}
+    found = found or {int(value) for value in re.findall(r">\s*(\d{2,3}) MINUTES\s*<", html)}
+    return found.pop() if len(found) == 1 and 20 <= min(found) <= 500 else 0
+
+
+def add_runtimes(events: list[dict], fetcher: "CachedFetcher") -> list[dict]:
+    """Run times from the film pages this refresh already read. A theater that posts none borrows
+    the run time another theater gives for the same title and year."""
+    by_page: dict[str, int] = {}
+    for url in {event["sourceUrl"] for event in events if event.get("sourceUrl")}:
+        try:
+            by_page[url] = runtime_minutes(fetcher._path_for(url).read_text(encoding="utf-8", errors="replace"))
+        except (AttributeError, OSError):
+            by_page[url] = 0
+    by_film: dict[tuple[str, str], int] = {}
+    film = lambda event: (screening_title_key(event["title"]), event.get("year", ""))
+    for event in events:
+        length = by_page.get(event.get("sourceUrl"), 0)
+        if length and event.get("year", "").isdigit():
+            by_film[film(event)] = max(length, by_film.get(film(event), 0))
+    return [{**event, "runtime": by_page.get(event.get("sourceUrl"), 0) or by_film.get(film(event), 0)} for event in events]
+
+
 def synopsis_from_lines(lines: list[str], markers: tuple[str, ...] = ("ABOUT THE FILM:", "ABOUT THE FILMS:")) -> str:
     start = -1
     for index, line in enumerate(lines):
@@ -2011,7 +2069,7 @@ def synopsis_from_lines(lines: list[str], markers: tuple[str, ...] = ("ABOUT THE
         if line.startswith("###") or line.startswith("##"):
             break
         collected.append(line)
-    return normalize_space(" ".join(collected))[:520]
+    return normalize_space(" ".join(collected))[:SYNOPSIS_SOURCE_MAX]
 
 
 def credit_values(lines: list[str]) -> tuple[list[str], list[str], list[str]]:
@@ -2139,9 +2197,9 @@ def make_event(
     local_start = as_la(start_at)
     clean_title = normalize_space(title)
     event_id = f"{source_id}-{slugify(clean_title)}-{slugify(venue_data['name'])}-{local_start.strftime('%Y%m%d-%H%M')}"
-    clean_synopsis = "" if looks_like_code(synopsis) else normalize_space(synopsis)
+    film_synopsis = "" if looks_like_code(synopsis) else clean_synopsis(synopsis)
     notes = "" if looks_like_code(notes) else notes
-    genre = infer_genre(clean_title, notes, clean_synopsis, source_name)
+    genre = infer_genre(clean_title, notes, film_synopsis, source_name)
     if local_start.hour >= 22 and genre == "Repertory":
         genre = "Midnight"
     return {
@@ -2165,7 +2223,7 @@ def make_event(
         "imageAlt": f"Film still for {clean_title} from the {source_name} program page" if image else "",
         "imageCredit": f"Image from {source_name}." if image else "",
         "imageSource": image,
-        "synopsis": clean_synopsis,
+        "synopsis": film_synopsis,
         "notes": notes,
         "ticketUrl": ticket_url or page_url,
         "ticketStatus": ticket_status,
@@ -2722,7 +2780,7 @@ def _detail_synopsis(section: list[str]) -> str:
             break
     noise = {"buy tickets", "view trailer"}
     prose = [line for line in section[:stop] if normalize_key(line) not in noise]
-    return normalize_space(" ".join(prose))[:520]
+    return normalize_space(" ".join(prose))[:SYNOPSIS_SOURCE_MAX]
 
 
 def parse_new_beverly_detail(html: str, page_url: str) -> dict:
@@ -3140,7 +3198,7 @@ def parse_vidiots_movie_detail(html: str, page_url: str, now: datetime | None = 
     year_label = first_label_value(lines, ("Year", "Release year", "Released in"))
     year_matches = re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", " ".join(lines))
     section = _section_for_title(lines, title, [title])
-    synopsis = synopsis_from_lines(lines, markers=("ABOUT THE FILM:", "SYNOPSIS:", "SUMMARY:"))
+    synopsis = show_content(html) or synopsis_from_lines(lines, markers=("ABOUT THE FILM:", "SYNOPSIS:", "SUMMARY:"))
     if not synopsis and section:
         synopsis = _detail_synopsis(section)
     note_lines = []
@@ -3437,7 +3495,7 @@ def parse_filmforum_detail(html: str, page_url: str) -> dict:
         "title": title,
         "year": next((match for match in re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", " ".join(parser.lines)) if int(match) < 2027), ""),
         "format": " / ".join(formats),
-        "synopsis": " ".join(parser.lines[1:])[:520],
+        "synopsis": first_prose(parser.lines[1:]),
         "notes": notes,
         "ticketUrl": pick_ticket_url(parser, page_url),
         "image": (absolute_images(parser, page_url) or [""])[0],
@@ -3495,7 +3553,7 @@ def parse_old_town_showings(data: dict, now: datetime | None = None) -> list[dic
             "pageUrl": f"https://www.oldtownmusichall.org/movie/{slug}/" if slug else OLD_TOWN_HOME_URL,
             "director": movie.get("directedBy") or "",
             "year": str(movie.get("releaseDate") or "")[:4],
-            "synopsis": " ".join(part for part in parts if part not in notes)[:520],
+            "synopsis": " ".join(part for part in parts if part not in notes)[:SYNOPSIS_SOURCE_MAX],
             "notes": " · ".join(notes)[:220],
         })
     return showings
@@ -3791,7 +3849,7 @@ def parse_brain_dead_detail(html: str, page_url: str, now: datetime | None = Non
         "title": title,
         "showtimes": showtimes,
         "format": " / ".join(formats),
-        "synopsis": " ".join(lines[1:])[:520],
+        "synopsis": show_content(html) or " ".join(lines[1:])[:SYNOPSIS_SOURCE_MAX],
         "notes": " · ".join(
             dict.fromkeys(
                 line for line in lines
@@ -3878,7 +3936,7 @@ def parse_brain_dead_mato_event(html: str, page_url: str, now: datetime | None =
         "title": title,
         "startAt": start_at,
         "timeLabel": time_label,
-        "synopsis": " ".join(lines[1:])[:520],
+        "synopsis": " ".join(lines[1:])[:SYNOPSIS_SOURCE_MAX],
     }
 
 
@@ -4179,7 +4237,7 @@ def parse_ucla_series_events(html: str, page_url: str, now: datetime | None = No
                 ticket_url=event_url,
                 venue=venue,
                 format_name=vista_format_from_text(card_lines),
-                synopsis=f"Official UCLA Film & Television Archive listing in {series_name}.",
+                synopsis=f"Part of the series {series_name}.",
                 notes=notes,
                 image=image,
                 source_page_url=page_url,
@@ -4232,7 +4290,7 @@ def parse_ucla_event(html: str, page_url: str, now: datetime | None = None) -> d
         venue=venue,
         year=first_label_value(parser.lines, ("Year", "Release year")),
         format_name=" / ".join(formats),
-        synopsis=" ".join(event_lines[1:])[:520],
+        synopsis=first_prose(event_lines[1:]),
         notes=notes,
         image=(absolute_images(parser, page_url) or [""])[0],
         source_page_url=UCLA_EVENTS_URL,
@@ -5153,7 +5211,7 @@ def _scrape_brain_dead_studios(current: datetime, fetcher: CachedFetcher, force:
                 page_url=entry["pageUrl"],
                 ticket_url=entry["ticketUrl"],
                 venue="Brain Dead Studios",
-                synopsis="Official Brain Dead Studios film-program listing.",
+                synopsis="",
                 source_page_url=BRAIN_DEAD_PROGRAMMING_URL,
                 detail_status="verified-brain-dead-programming-fallback",
                 ticket_status="details",
@@ -5849,7 +5907,7 @@ def _scrape_lido(current: datetime, fetcher: CachedFetcher, force: bool) -> dict
             event = make_event(
                 source_id="lido-theater", source_name="Lido Theater", title=item["title"], start_at=item["startAt"],
                 now=current, page_url=item["url"], ticket_url=item["url"], venue="Lido Theater",
-                synopsis=item["synopsis"][:520], image=item["image"], source_page_url=LIDO_EVENTS_URL,
+                synopsis=item["synopsis"][:SYNOPSIS_SOURCE_MAX], image=item["image"], source_page_url=LIDO_EVENTS_URL,
             )
             event["sourceLastChecked"] = checked_at
             events.append(event)
@@ -5949,7 +6007,7 @@ def _scrape_filmbot(source_id: str, current: datetime, fetcher: CachedFetcher, f
                     venue=site["name"],
                     director=director,
                     year=year if year.isdigit() else "",
-                    synopsis=unescape(str(movie.get("description", "")))[:520],
+                    synopsis=unescape(str(movie.get("description", "")))[:SYNOPSIS_SOURCE_MAX],
                     notes="Sold out" if sold_out else "",
                     image=movie.get("image", ""),
                     source_page_url=url,
@@ -6049,7 +6107,7 @@ def scrape_los_angeles(now: datetime | None = None, fetcher: CachedFetcher | Non
         sources.append(source)
         errors.extend(result.get("errors", []))
 
-    normalized_events = deduplicate_events(map(tidy_listing, all_events))
+    normalized_events = add_runtimes(deduplicate_events(map(tidy_listing, all_events)), fetcher)
     enriched_events, artwork = enrich_missing_tmdb_artwork(normalized_events, force=force)
     return {
         "screenings": enriched_events,

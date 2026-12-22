@@ -10,17 +10,17 @@ from __future__ import annotations
 import json
 import os
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from scraper import LA_TZ, SOURCE_REGISTRY, VENUE_CATALOG, scrape_los_angeles
+from scraper import LA_TZ, SOURCE_REGISTRY, VENUE_CATALOG, match_key, scrape_los_angeles
 
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("RERUN_DATA_DIR") or ROOT / "data").expanduser().resolve()
 REFRESH_TTL_SECONDS = int(os.environ.get("RERUN_REFRESH_TTL_SECONDS", "1800"))
 RETRY_BACKOFF_SECONDS = int(os.environ.get("RERUN_REFRESH_RETRY_SECONDS", "600"))
-FEED_POLICY_VERSION = 27
+FEED_POLICY_VERSION = 28
 LOCK_PATH = DATA_DIR / ".refresh.lock"
 
 
@@ -190,6 +190,33 @@ def merge_partial_source_refresh(existing: list[dict], events: list[dict], sourc
     return merged, sorted(fresh_source_ids)
 
 
+LAST_CHANCE_DAYS = 14
+RUN_MEMORY_DAYS = 45
+
+
+def mark_last_chances(events: list[dict], first_shows: dict, today: date) -> dict:
+    """Set ``lastChance`` on the final announced showing of a film that has played on an earlier day.
+
+    ``first_shows`` (film -> first day seen) is what remembers a run once its earlier shows are over.
+    Returns it updated. A one-night-only film is never marked, and neither is a show over two weeks out,
+    when theaters may still add dates.
+    """
+
+    runs: dict[str, list[dict]] = {}
+    for event in events:
+        event.pop("lastChance", None)
+        if str(event.get("startAt", ""))[:10] >= today.isoformat():
+            runs.setdefault(match_key(event.get("title", "")), []).append(event)
+    oldest = (today - timedelta(days=RUN_MEMORY_DAYS)).isoformat()
+    remembered = {film: day for film, day in first_shows.items() if day >= oldest}
+    for film, shows in runs.items():
+        last = max(shows, key=lambda show: show["startAt"])
+        remembered[film] = min(remembered.get(film, "9999"), min(show["startAt"][:10] for show in shows))
+        if remembered[film] < last["startAt"][:10] <= (today + timedelta(days=LAST_CHANCE_DAYS)).isoformat():
+            last["lastChance"] = True
+    return remembered
+
+
 def _refresh_los_angeles(now: datetime | None = None, force: bool = False) -> dict:
     started = utc_now()
     result = scrape_los_angeles(now=now or started.astimezone(LA_TZ), force=force)
@@ -253,6 +280,7 @@ def _refresh_los_angeles(now: datetime | None = None, force: bool = False) -> di
         retained_sources = sorted({failed[event_source_id(item)] for item in kept})
         events = [*events, *kept]
         merged = sorted(existing_non_la + events, key=lambda item: item.get("startAt", ""))
+        write_json("film-runs.json", mark_last_chances(merged, read_json("film-runs.json", {}), started.astimezone(LA_TZ).date()))
         write_json("screenings.json", merged)
         write_json("venues.json", official_venues())
     else:

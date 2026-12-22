@@ -30,7 +30,6 @@ const visitSource = (() => {
     return source;
   } catch (error) { return 'direct'; }
 })();
-function slug(text) { return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48); }
 function track(event, venue = '') {
   if (!navigator.sendBeacon) return;
   let source = 'direct';
@@ -252,7 +251,7 @@ function openDetails(id, card) {
   const shows = showsWith(item);
   openedFrom = { id: shows[0].id, url: /^\/screening\//.test(location.pathname) || linkedScreening ? '/' : location.pathname + location.search };
   morph(card && $('.poster', card), () => {
-    dialogContent.innerHTML = detailHtml(shows, { saved: state.saved });
+    dialogContent.innerHTML = detailHtml(shows, { saved: state.saved, items: screenings.filter((show) => isUpcoming(show)) });
     dialog.showModal();
     dialog.scrollTop = 0;
   }, () => $('.poster', dialog));
@@ -299,7 +298,7 @@ function downloadCalendar(id) {
   // startAt carries Los Angeles time with its offset, so it is right wherever the visitor is.
   const start = new Date(item.startAt);
   const times = hasTime(item)
-    ? [`DTSTART:${calendarValue(start)}`, `DTEND:${calendarValue(new Date(start.getTime() + 2 * 36e5))}`]
+    ? [`DTSTART:${calendarValue(start)}`, `DTEND:${calendarValue(new Date(start.getTime() + (item.runtime || 120) * 60000))}`]
     : [`DTSTART;VALUE=DATE:${dayKey(item).replace(/-/g, '')}`, `DTEND;VALUE=DATE:${addDays(dayKey(item), 1).replace(/-/g, '')}`];
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rerun//Screening//EN', 'BEGIN:VEVENT', `UID:${icsEscape(item.id)}@rerun.app`, `DTSTAMP:${calendarValue(new Date())}`, ...times, `SUMMARY:${icsEscape(`${item.title} at ${item.venue}`)}`, `LOCATION:${icsEscape(item.address ? `${item.venue}, ${item.address}` : item.venue)}`, `DESCRIPTION:${icsEscape(`${known(item.synopsis)} Tickets: ${ticketUrl(item)}`.trim())}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
@@ -425,15 +424,27 @@ async function loadScreenings() {
   updateSavedCount();
   renderNextUp();
   renderFeed();
-  document.querySelectorAll('.screening .detail [data-save]').forEach((button) => {
+  document.querySelectorAll('[data-page] main:not(:has(#feed)) [data-save]').forEach((button) => {
     button.setAttribute('aria-pressed', String(state.saved.has(button.dataset.save)));
-    if (state.saved.has(button.dataset.save)) button.textContent = 'Saved';
+    if (state.saved.has(button.dataset.save) && button.matches('.button')) button.textContent = 'Saved';
   });
   if (page === 'calendar' && state.showOc) $('#calendar').innerHTML = calendarHtml(visibleItems(), todayKey());
   if (linkedScreening) { openDetails(linkedScreening); linkedScreening = ''; }
 }
 loadScreenings();
-setInterval(() => { showFeedStatus(); renderNextUp(); }, 60000);
+
+// Pages built an hour ago can still list a show that has started since.
+function dropStarted() {
+  if (feed) return; // the feed redraws itself
+  document.querySelectorAll('[data-until]').forEach((entry) => {
+    if (new Date(entry.dataset.until) >= Date.now()) return;
+    const list = entry.closest('.day');
+    entry.remove();
+    if (list && !list.querySelector('.film, .pair')) list.remove();
+  });
+}
+dropStarted();
+setInterval(() => { showFeedStatus(); renderNextUp(); dropStarted(); }, 60000);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   addEventListener('load', () => navigator.serviceWorker.register('/service-worker.js?v=20261102-logo'));

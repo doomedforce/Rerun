@@ -28,6 +28,19 @@ assert.deepEqual([...days.keys()], ['2026-12-21', '2026-12-23']);
 assert.deepEqual(days.get('2026-12-21').map(([item]) => item.id), ['late', 'untimed'], 'shows with no time go last');
 assert.deepEqual(days.get('2026-12-23').map((shows) => shows.map((item) => item.id)), [['first', 'second']], 'one listing, two times');
 
+// Double features: posted run time, time for trailers, and somewhere you can walk to.
+const film = (title, clock, extra = {}) => show(title, title, `2026-12-23T${clock}:00-08:00`, { runtime: 90, neighborhood: 'Fairfax', ...extra });
+const gaps = (...items) => listing.doubleFeatures(items).map(({ first, second, gap }) => `${first.title}+${second.title} ${gap}`);
+assert.deepEqual(gaps(film('A', '16:00'), film('B', '18:00')), ['A+B 30']);
+assert.deepEqual(gaps(film('A', '16:00'), film('B', '17:40')), [], 'ten minutes is too tight');
+assert.deepEqual(gaps(film('A', '16:00'), film('B', '20:00')), [], 'too long a wait');
+assert.deepEqual(gaps(film('A', '16:00', { runtime: 0 }), film('B', '18:00')), [], 'no posted run time, no guess');
+assert.deepEqual(gaps(film('A', '16:00'), film('A', '18:00')), [], 'not the same film twice');
+assert.deepEqual(gaps(film('A', '16:00'), film('B', '18:00', { venue: 'Brain Dead Studios' })), ['A+B 30'], 'a walk away');
+assert.deepEqual(gaps(film('A', '16:00'), film('B', '17:50', { venue: 'Brain Dead Studios' })), [], 'no time for the walk');
+assert.deepEqual(gaps(film('A', '16:00'), film('B', '18:00', { venue: 'Vidiots', neighborhood: 'Eagle Rock' })), [], 'too far');
+assert.ok(listing.filmHtml([{ ...late, lastChance: true }]).includes('Last chance') && !listing.filmHtml([late]).includes('Last chance'));
+
 // Google's event markup says only what the theater said.
 assert.equal(prerender.eventLd(late).startDate, late.startAt);
 assert.equal(prerender.eventLd(untimed).startDate, '2026-12-21');
@@ -38,13 +51,13 @@ const out = mkdtempSync(path.join(tmpdir(), 'rerun-pages-'));
 try {
   cpSync(path.join(root, 'index.html'), path.join(out, 'index.html'));
   mkdirSync(path.join(out, 'api'));
-  writeFileSync(path.join(out, 'api', 'screenings.json'), JSON.stringify({ data: feed }));
+  writeFileSync(path.join(out, 'api', 'screenings.json'), JSON.stringify({ data: feed, meta: { venues: [{ name: 'Quiet Theater', neighborhood: 'Westwood', address: '1 Main St, Los Angeles, CA 90024' }] } }));
   prerender.build(out, now);
   const read = (name) => readFileSync(path.join(out, name), 'utf8');
   const file = (url) => (url === '/' ? 'index.html' : `${url.slice(1)}.html`);
 
   const urls = [...read('sitemap.xml').matchAll(/<loc>https:\/\/1rerun\.com([^<]*)<\/loc>/g)].map((match) => match[1]);
-  assert.equal(urls.length, 10); // home, two days, five screenings, calendar, about
+  assert.equal(urls.length, 14); // home, two days, five screenings, two theaters and their list, double features, calendar, about
   for (const url of urls) {
     const html = read(file(url));
     assert.ok(html.includes(`<link rel="canonical" href="https://1rerun.com${url}" />`), `${url} is its own canonical`);
@@ -57,6 +70,7 @@ try {
   assert.ok(!read('index.html').includes('Already Started'));
   assert.ok(read('screening/untimed.html').includes('No Time &lt;Yet&gt;') && !read('screening/untimed.html').includes('<Yet>'));
   assert.ok(read('screening/first.html').includes('"@type":"ScreeningEvent"') && !read('day/2026-12-23.html').includes('ScreeningEvent'));
+  assert.ok(read('theater/quiet-theater.html').includes('content="noindex"') && !urls.includes('/theater/quiet-theater'));
   assert.ok(read('404.html').includes('content="noindex"') && !urls.includes('/404'));
 } finally {
   rmSync(out, { recursive: true, force: true });

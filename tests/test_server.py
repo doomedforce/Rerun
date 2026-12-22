@@ -1,7 +1,7 @@
 import unittest
 import json
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import threading
 from pathlib import Path
 import sys
@@ -17,6 +17,15 @@ import alerts
 
 
 class ServerTests(unittest.TestCase):
+    def test_last_chance_marks_the_end_of_a_run_only(self):
+        show = lambda title, day: {"title": title, "startAt": f"{day}T19:30:00-08:00"}
+        events = [show("Elf", "2026-12-22"), show("Elf", "2026-12-24"), show("One Night", "2026-12-23"), show("It’s a Life", "2026-12-23"), show("It's a Life", "2026-12-26"), show("Far Off", "2026-12-22"), show("Far Off", "2027-02-01")]
+        runs = refresh.mark_last_chances(events, {}, date(2026, 12, 21))
+        self.assertEqual([item["startAt"][:10] for item in events if item.get("lastChance")], ["2026-12-24", "2026-12-26"])
+        left = [show("Elf", "2026-12-24")]  # the run is remembered after its earlier show is over
+        refresh.mark_last_chances(left, runs, date(2026, 12, 23))
+        self.assertTrue(left[0].get("lastChance"))
+
     def test_tmdb_image_host_is_approved_for_the_artwork_proxy(self):
         self.assertTrue(server.image_host_allowed("image.tmdb.org"))
         self.assertFalse(server.image_host_allowed("image.tmdb.org.example.test"))

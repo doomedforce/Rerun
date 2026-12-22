@@ -1588,6 +1588,27 @@ class ScraperTests(unittest.TestCase):
             ["19:00"],
         )
 
+    def test_run_times_and_descriptions_read_cleanly(self):
+        self.assertEqual(scraper.runtime_minutes("<p><b>Run Time:</b> 97 min.</p>"), 97)
+        self.assertEqual(scraper.runtime_minutes("<dt>RUNTIME</dt><dd>2h 23m</dd>"), 143)
+        self.assertEqual(scraper.runtime_minutes("<span>88 MINUTES</span><p>45 minutes before a show</p>"), 88)
+        self.assertEqual(scraper.runtime_minutes("Runtime 90 min. Runtime 77 min."), 0)  # a double bill
+        page = '<div class="show-content"><p><strong>Screenwriters</strong>: Wes Anderson</p><p>Two kids &amp; a <i>canoe</i>.</p></div>'
+        self.assertEqual(scraper.show_content(page), "Two kids & a canoe.")
+        long = "A sentence that carries on for a good while about the film. " * 12
+        self.assertTrue(scraper.clean_synopsis(long).endswith("film.") and len(scraper.clean_synopsis(long)) <= 520)
+        self.assertEqual(scraper.clean_synopsis("Muppets alike! Picks from the Video Store Want more?"), "Muppets alike!")
+        self.assertEqual(scraper.clean_synopsis("A love story. ________ WINNER - Audience Award"), "A love story.")
+        self.assertEqual(scraper.clean_synopsis("While our allotment of advance tickets has sold out. Doors open early, 2 tickets per person. 40 stories of adventure."), "40 stories of adventure.")
+
+    def test_a_theater_without_run_times_borrows_only_for_the_same_year(self):
+        with TemporaryDirectory() as folder:
+            fetcher = scraper.CachedFetcher(cache_dir=Path(folder))
+            fetcher._path_for("a").write_text("Runtime: 75 min.", encoding="utf-8")
+            event = lambda year, url: {"title": "Dracula", "year": year, "sourceUrl": url}
+            events = scraper.add_runtimes([event("1931", "a"), event("1931", "b"), event("1992", "b"), event("—", "b")], fetcher)
+        self.assertEqual([item["runtime"] for item in events], [75, 75, 0, 0])
+
     def test_vidiots_times_belong_to_the_day_in_their_markup(self):
         # The page prints all its dates, then all its times: read as text, every time landed on the last date.
         def item(day, clock, extra="", note=""):
