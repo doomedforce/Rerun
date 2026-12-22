@@ -1,5 +1,5 @@
-const CACHE_NAME = 'rerun-shell-v45';
-const SHELL = ['./', './calendar', './styles.css?v=20261223', './listing.js?v=20261223', './app.js?v=20261223', './manifest.json?v=20261102-logo', './favicon.svg?v=20261102-logo', './app-icon.svg?v=20261102-logo', './assets/rerun-mark.png?v=20261102-logo', './assets/rerun-logo.png?v=20261102-logo'];
+const CACHE_NAME = 'rerun-shell-v46';
+const SHELL = ['./', './calendar', './styles.css?v=20261224', './listing.js?v=20261224', './app.js?v=20261224', './manifest.json?v=20261102-logo', './favicon.svg?v=20261102-logo', './app-icon.svg?v=20261102-logo', './assets/rerun-mark.png?v=20261102-logo', './assets/rerun-logo.png?v=20261102-logo'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then(async (cache) => {

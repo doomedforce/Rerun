@@ -331,6 +331,7 @@ attribution, image-rights, and commercial-licensing terms before launch.
 - `/calendar` runs from this week to the last announced show; each day opens the feed there
 - `/theaters` and `/theater/<name>`: one page per theater with everything it has announced. A theater with nothing on keeps its page, out of Google
 - `/double-features`, and "Make it a double feature" on each film: pairs with 15 to 90 minutes between them (30 to 90 on foot, in the same neighborhood). Only films with a posted run time can come first (`runtime`, read from the theaters' film pages)
+- Egyptian Theatre times, prints and ticket links come from the theater's own schedule (`/api/showtimes`); its film pages only give one date each. Vista posters come from its ticketing page, because its website refuses automated requests
 - "Last chance" marks the final announced show of a film that has played on an earlier day, within two weeks (`mark_last_chances` in `refresh.py`; `film-runs.json` remembers runs between refreshes)
 - Every screening has its own page (`/screening/<id>`); from the feed it opens as a dialog at the same address. Old `?screening=` links still open
 - Saved films live in the browser (`/?view=saved`), with `.ics` download and sharing on every screening

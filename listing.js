@@ -113,7 +113,7 @@ function filmHtml(shows, saved = new Set(), index = 0) {
   const title = escapeHtml(item.title);
   const id = escapeHtml(item.id);
   const format = known(item.format);
-  const times = shows.map((show) => `<a class="time" href="${escapeHtml(ticketUrl(show))}" target="_blank" rel="noopener noreferrer" data-ticket="${escapeHtml(show.venue)}" aria-label="${ticketLabel(show)}: ${title}, ${escapeHtml(show.time)}">${escapeHtml(hasTime(show) ? show.time : 'See time')}</a>`).join('');
+  const times = shows.map((show) => `<a class="time" href="${escapeHtml(ticketUrl(show))}" target="_blank" rel="noopener noreferrer" data-ticket="${escapeHtml(show.venue)}" aria-label="${ticketLabel(show)}: ${title}, ${escapeHtml(show.time)}">${escapeHtml(hasTime(show) ? show.time : 'Time TBA')}</a>`).join('');
   const last = shows[shows.length - 1];
   return `<li class="film" style="--i:${index % 6}"${hasTime(last) ? ` data-until="${escapeHtml(last.startAt)}"` : ''}><a class="poster" href="${screeningPath(item)}" data-open="${id}" tabindex="-1" style="--tone:${escapeHtml(item.color || '#a92f23')}">${posterHtml(item)}</a>`
     + `<button class="heart" type="button" data-save="${id}" aria-pressed="${isSaved}" aria-label="Save ${title}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"/></svg></button>`

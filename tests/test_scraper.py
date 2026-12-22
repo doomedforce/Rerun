@@ -699,6 +699,12 @@ class ScraperTests(unittest.TestCase):
         self.assertEqual(result["source"]["status"], "degraded")
         self.assertIn("No future Academy screenings", result["source"]["warnings"][0])
 
+    def test_academy_show_that_has_started_is_over_not_untimed(self):
+        page = "https://www.academymuseum.org/programs/detail/far-from-heaven-019fce4c-example/"
+        before, after = (scraper.parse_academy_event(ACADEMY_DETAIL_HTML, page, datetime(2026, 9, 23, hour, tzinfo=LA)) for hour in (18, 21))
+        self.assertEqual(before["time"], "7:30 PM")
+        self.assertIsNone(after)
+
     def test_academy_parser_never_uses_a_related_event_time(self):
         event = scraper.parse_academy_event(
             ACADEMY_RELATED_TIME_HTML,
@@ -1587,6 +1593,29 @@ class ScraperTests(unittest.TestCase):
             [showtime["startAt"].strftime("%H:%M") for showtime in details["showtimes"]],
             ["19:00"],
         )
+
+    def test_egyptian_schedule_gives_every_show_its_own_time_and_print(self):
+        def page(title, day):
+            return scraper.make_event(source_id="egyptian-theatre", source_name="Egyptian Theatre", title=title, start_at=datetime(2026, 9, day, 12, tzinfo=LA), now=NOW,
+                                      page_url="https://www.egyptiantheatre.com/film/x/", ticket_url="", venue="Egyptian Theatre", format_name="35mm", notes="Q&A · Official time not posted", time_label="Time TBA")
+        def show(title, day, hour, fmt="", sold=False):
+            return {"title": title, "startAt": datetime(2026, 9, day, hour, tzinfo=LA), "ticketUrl": f"https://tickets.example/{day}", "format": fmt, "soldOut": sold}
+        pages = [page("Ray Gunn", 7), page("LAFCA Presents: Deep Crimson (Director's Cut)", 9), page("LAFCA: Deep Crimson", 9), page("Later On", 20)]
+        both = {**page("Possible Love", 7), "format": "35mm, DCP"}
+        self.assertEqual(scraper.apply_egyptian_showtimes([both], [show("Possible Love", 8, 19)], NOW)[0]["format"], "Format not listed")
+        shows = [show("Ray Gunn", 7, 10), show("Ray Gunn", 8, 19, "70mm", True), show("Ray Gunn", 9, 15), show("Deep Crimson (Director's Cut)", 9, 19), show("Her", 10, 19)]
+        found = [(e["title"][:8], e["startAt"][8:13], e["time"], e["format"], e["notes"]) for e in scraper.apply_egyptian_showtimes(pages, shows, NOW)]
+        self.assertEqual(found, [
+            ("Ray Gunn", "08T19", "7:00 PM", "70mm", "Q&A · Sold out"),
+            ("Ray Gunn", "09T15", "3:00 PM", "Format not listed", "Q&A"),
+            ("LAFCA Pr", "09T19", "7:00 PM", "35mm", "Q&A"),
+            ("Later On", "20T12", "Time TBA", "35mm", "Q&A · Official time not posted"),
+        ])
+
+    def test_veezi_posters_match_the_film_they_name(self):
+        html = '<img class="poster" src="/Media/Poster?siteToken=a&amp;code=1" alt="Cliff Booth 35mm" />'
+        self.assertEqual(scraper.veezi_posters(html, "https://ticketing.uswest.veezi.com/sessions/?siteToken=a"),
+                         {scraper.match_key("Cliff Booth"): "https://ticketing.uswest.veezi.com/Media/Poster?siteToken=a&code=1"})
 
     def test_run_times_and_descriptions_read_cleanly(self):
         self.assertEqual(scraper.runtime_minutes("<p><b>Run Time:</b> 97 min.</p>"), 97)

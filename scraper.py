@@ -143,6 +143,7 @@ AC_NOW_SHOWING_URL = "https://www.americancinematheque.com/now-showing/"
 AC_HOME_URL = "https://www.americancinematheque.com/"
 EGYPTIAN_HOME_URL = "https://www.egyptiantheatre.com/"
 EGYPTIAN_SERIES_URL = "https://www.egyptiantheatre.com/series-and-events"
+EGYPTIAN_SHOWTIMES_API = "https://www.egyptiantheatre.com/api/"  # what the theater's own pages load their times from
 EGYPTIAN_SPECIAL_ENGAGEMENTS_URL = "https://www.egyptiantheatre.com/special-engagements"
 EGYPTIAN_CURRENT_SERIES_SEED_URLS = (
     # The public Egyptian landing pages can be client-rendered. This current
@@ -1241,7 +1242,9 @@ def parse_academy_event(html: str, page_url: str, now: datetime | None = None) -
     if not title:
         return None
     event_lines = primary_event_lines(parser.lines)
-    dates = academy_datetime_candidates(html, parser, current, title=title, visible_lines=event_lines)
+    today = current.replace(hour=0, minute=0, second=0, microsecond=0)
+    posted = academy_datetime_candidates(html, parser, today, title=title, visible_lines=event_lines)
+    dates = [value for value in posted if value >= current]
     time_label: str | None = None
     ticket_status = ""
     detail_status = "verified-academy-calendar"
@@ -1250,7 +1253,9 @@ def parse_academy_event(html: str, page_url: str, now: datetime | None = None) -
         # screening date before they publish a clock time.  Do not borrow a
         # time from a related card (or suppress a real Screening outright):
         # retain the official date and make the unresolved time explicit.
-        dates = academy_date_only_candidates(parser, current, event_lines)
+        # A show that has already started today has a time; it isn't "to be announced".
+        started_days = {value.date() for value in posted}
+        dates = [value for value in academy_date_only_candidates(parser, current, event_lines) if value.date() not in started_days]
         if not dates:
             return None
         time_label = "Time TBA"
@@ -3282,6 +3287,14 @@ def vista_format_from_text(lines: Iterable[str]) -> str:
     return " / ".join(tokens)
 
 
+def veezi_posters(html: str, page_url: str) -> dict[str, str]:
+    """Film -> poster on a Veezi ticketing page. Small (125px wide), but always the right film."""
+    return {
+        match_key(unescape(title)): urljoin(page_url, unescape(src))
+        for src, title in re.findall(r'<img class="poster" src="([^"]+)" alt="([^"]+)"', html)
+    }
+
+
 def parse_vista_session_feed(html: str, now: datetime | None = None) -> list[dict]:
     """Parse Veezi's canonical Vista session list.
 
@@ -4773,6 +4786,73 @@ def _scrape_academy_museum(current: datetime, fetcher: CachedFetcher, force: boo
     return {"events": events, "source": source, "errors": errors[:5]}
 
 
+def egyptian_showtimes(fetcher: CachedFetcher, force: bool) -> list[dict]:
+    """Every show on the Egyptian's own ticketing schedule: title, start, ticket link and print."""
+    days_json, _, _ = fetcher.fetch(EGYPTIAN_SHOWTIMES_API + "showtime-dates", force=force)
+    days = sorted({day for film_days in json.loads(days_json)["datesByFilm"].values() for day in film_days})
+    urls = [f"{EGYPTIAN_SHOWTIMES_API}showtimes/by-date?date={day}" for day in days]
+    shows: list[dict] = []
+    for page in parallel_fetch(fetcher, urls, force=force, max_workers=4).values():
+        if isinstance(page, Exception):
+            raise page  # half a schedule would hide real shows; keep the dates from the film pages instead
+        body = json.loads(page[0])
+        related = body["relatedData"]
+        titles = {film["id"]: normalize_space(film["title"]["text"]) for film in related["films"]}
+        labels = {item["id"]: item["name"]["text"] for item in related.get("attributes", [])}
+        for show in body["showtimes"]:
+            prints = [re.match(r"(\d\d)mm film", labels.get(key, ""), re.I) for key in show.get("attributeIds", [])]
+            shows.append({
+                "title": titles[show["filmId"]],
+                "startAt": datetime.fromisoformat(show["schedule"]["startsAt"]),
+                "ticketUrl": f"https://tickets.egyptiantheatre.com/order/showtimes/{show['id']}/seats",
+                "format": next((f"{found.group(1)}mm" for found in prints if found), ""),
+                "soldOut": bool(show.get("isSoldOut")),
+            })
+    return shows
+
+
+def apply_egyptian_showtimes(events: list[dict], shows: list[dict], now: datetime) -> list[dict]:
+    """One listing per scheduled show, described by its film page. Film pages give one date and no time.
+
+    A scheduled film with no page here is an American Cinematheque show, which their own source lists.
+    """
+
+    def is_film(event: dict, key: str) -> bool:  # "LAFCA Presents: Deep Crimson" is sold as "Deep Crimson"
+        page_key = match_key(event["title"])
+        return page_key == key or (len(key) > 6 and page_key.endswith(f" {key}"))
+
+    timed: list[dict] = []
+    scheduled: set[int] = set()
+    on_film = {match_key(show["title"]) for show in shows if show["format"]}
+    mixed = re.compile(r"mm\b.*DCP|DCP.*mm\b", re.I)
+    for show in shows:
+        key = match_key(show["title"])
+        pages = [event for event in events if is_film(event, key)]
+        if not pages:
+            continue
+        scheduled.update(map(id, pages))
+        if show["startAt"] < now:
+            continue
+        page = pages[0]
+        start = as_la(show["startAt"])
+        notes = [part for part in page["notes"].split(" · ") if part and part != "Official time not posted"]
+        timed.append({
+            **page,
+            "id": f"egyptian-theatre-{slugify(page['title'])}-egyptian-theatre-{start:%Y%m%d-%H%M}",
+            "startAt": start.isoformat(),
+            "time": display_time(start),
+            "date": display_date(start, now),
+            "dateGroup": date_group(start, now),
+            # Some runs mix 35mm nights with digital ones, so a film's page can't say which this is.
+            "format": show["format"] or ("Format not listed" if key in on_film or mixed.search(page["format"]) else page["format"]),
+            "notes": " · ".join([*notes, *(["Sold out"] if show["soldOut"] else [])]),
+            "ticketUrl": show["ticketUrl"],
+            "ticketStatus": "",
+            "sourceStatus": "verified-egyptian-theatre",
+        })
+    return timed + [event for event in events if id(event) not in scheduled]
+
+
 def _scrape_egyptian_theatre(current: datetime, fetcher: CachedFetcher, force: bool) -> dict:
     """Traverse Egyptian Theatre's official program graph without trusting stale cards."""
 
@@ -4853,6 +4933,10 @@ def _scrape_egyptian_theatre(current: datetime, fetcher: CachedFetcher, force: b
             if event:
                 event["sourceLastChecked"] = page_checked_at or checked_at
                 events.append(event)
+        try:
+            events = apply_egyptian_showtimes(events, egyptian_showtimes(fetcher, force), current)
+        except Exception as error:
+            warnings.append(f"Egyptian showtimes: {error}")
         if not detail_urls:
             warnings.append("Program index: no Egyptian film or screening pages discovered")
     except Exception as error:
@@ -4942,6 +5026,7 @@ def _scrape_fine_arts(current: datetime, fetcher: CachedFetcher, force: bool) ->
     try:
         html, checked_at, _ = fetcher.fetch(FINE_ARTS_SESSIONS_URL, force=force)
         entries = parse_fine_arts_sessions(html, current)
+        posters = veezi_posters(html, FINE_ARTS_SESSIONS_URL)
         if not entries:
             errors.append("Veezi sessions: no upcoming screenings discovered")
         programs: list[dict] = []
@@ -4956,7 +5041,7 @@ def _scrape_fine_arts(current: datetime, fetcher: CachedFetcher, force: bool) ->
                 source_id="fine-arts-theatre",
                 source_name="Fine Arts Theatre Beverly Hills",
                 title=(program.get("bill") if "/" in entry["title"] else program.get("title")) or entry["title"],
-                image=program.get("image", ""),
+                image=program.get("image", "") or posters.get(match_key(entry["title"]), ""),
                 start_at=entry["startAt"],
                 now=current,
                 page_url=FINE_ARTS_SESSIONS_URL,
@@ -5590,6 +5675,7 @@ def _scrape_vista(current: datetime, fetcher: CachedFetcher, force: bool) -> dic
     try:
         sessions_html, checked_at, _ = fetcher.fetch(VISTA_SESSIONS_URL, force=force)
         session_entries = parse_vista_session_feed(sessions_html, current)
+        posters = veezi_posters(sessions_html, VISTA_SESSIONS_URL)  # their website, with bigger ones, refuses us (403)
         if not session_entries:
             errors.append("Veezi sessions: no upcoming screenings discovered")
 
@@ -5639,7 +5725,7 @@ def _scrape_vista(current: datetime, fetcher: CachedFetcher, force: bool) -> dic
                 format_name=entry.get("format") or details.get("format") or "35mm",
                 synopsis=details.get("synopsis", ""),
                 notes=" · ".join(filter(None, (details.get("notes", ""), entry.get("notes", "")))),
-                image=details.get("image", ""),
+                image=details.get("image", "") or posters.get(match_key(entry["title"]), ""),
                 source_page_url=VISTA_SESSIONS_URL,
                 detail_status="verified",
             )
