@@ -10,6 +10,7 @@ import hmac
 import math
 import mimetypes
 import os
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -37,7 +38,6 @@ HOST = "0.0.0.0" if os.environ.get("PORT") else os.environ.get("RERUN_HOST", "0.
 PORT = int(os.environ.get("PORT") or os.environ.get("RERUN_PORT") or "4173")
 BLOCKED_STATIC = {
     "/server.py",
-    "/server.js",
     "/scraper.py",
     "/refresh.py",
     "/package.json",
@@ -155,11 +155,7 @@ def read_catalog():
 def refresh_authorized(headers):
     if not REFRESH_TOKEN:
         return False
-    provided = headers.get("X-Rerun-Refresh-Token", "")
-    if not provided.lower().startswith("bearer "):
-        provided = headers.get("Authorization", "")
-        if provided.lower().startswith("bearer "):
-            provided = provided[7:]
+    provided = headers.get("X-Rerun-Refresh-Token") or re.sub(r"^bearer ", "", headers.get("Authorization", ""), flags=re.I)
     return hmac.compare_digest(str(provided), REFRESH_TOKEN)
 
 
@@ -218,6 +214,15 @@ def iso_sort_value(item):
         return datetime.fromisoformat(item.get("startAt", "").replace("Z", "+00:00"))
     except (TypeError, ValueError):
         return datetime.max.replace(tzinfo=timezone.utc)
+
+
+def is_upcoming(item, now):
+    """A show without a posted time is stored at noon, so it stays listed until its day ends in LA."""
+
+    start = iso_sort_value(item)
+    if start == datetime.max.replace(tzinfo=timezone.utc) or re.match(r"\d{1,2}:\d{2}", str(item.get("time") or "")):
+        return start >= now
+    return start.date() >= now.astimezone(start.tzinfo).date()
 
 
 def current_refresh_meta():
@@ -350,6 +355,7 @@ def feed_meta(city, data, venues, sources, refresh_meta, serving_last_verified_s
         "complete": feed_is_complete(refresh_meta, sources),
         "servingLastVerifiedSnapshot": bool(serving_last_verified_snapshot),
         "nextRetryAt": refresh_meta.get("nextRetryAt"),
+        "retainedSources": refresh_meta.get("retainedSources", []),
         "source": "Official venue feeds",
         "sourceCount": len(sources),
         "requiredSourceCount": sum(1 for source in sources if source_is_required(source)),
@@ -574,10 +580,6 @@ class RerunHandler(BaseHTTPRequestHandler):
                 limit = 100
             current_time = datetime.now(timezone.utc)
 
-            def upcoming(item):
-                value = iso_sort_value(item)
-                return value >= current_time
-
             def matches(item):
                 fields = [item.get("title"), item.get("director"), item.get("venue"), item.get("genre"), item.get("format"), item.get("notes"), item.get("sourceName")]
                 return not term or any(term in normalized(field) for field in fields if field)
@@ -586,7 +588,7 @@ class RerunHandler(BaseHTTPRequestHandler):
                 item
                 for item in screenings
                 if not city or normalized(item.get("city")) == city
-                if upcoming(item)
+                if is_upcoming(item, current_time)
                 if not date_key or str(item.get("startAt", ""))[:10] == date_key
                 if not date or date == "all" or normalized(item.get("dateGroup")) == date
                 if not format_term or format_term in normalized(item.get("format"))

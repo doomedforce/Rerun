@@ -1,6 +1,7 @@
 import unittest
 import json
 import tempfile
+from datetime import datetime, timedelta, timezone
 import threading
 from pathlib import Path
 import sys
@@ -215,6 +216,34 @@ class ServerTests(unittest.TestCase):
         self.assertEqual({event["title"] for event in snapshot["screenings"]}, {"Prior Film", "Fresh Academy Film"})
         self.assertEqual(snapshot["meta"]["partialRefreshSourceIds"], ["academy-museum"])
         self.assertEqual(last_verified["screenings"], [prior_event])
+
+    def test_a_failed_optional_theater_keeps_its_last_good_listings(self):
+        soon = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat()
+        def item(source, title, start): return {"id": f"{source}-{title}", "sourceId": source, "city": "los-angeles", "title": title, "startAt": start}
+        ac = {"id": "american-cinematheque", "name": "American Cinematheque", "required": True, "status": "verified", "eventCount": 1}
+        academy = {"id": "academy-museum", "name": "Academy Museum", "required": False, "status": "verified", "eventCount": 2}
+        base = {"successfulSources": 2, "successfulRequiredSources": 1, "blockingErrors": [], "optionalErrors": []}
+        good = {**base, "sources": [ac, academy], "screenings": [item("american-cinematheque", "A", soon), item("academy-museum", "B", soon), item("academy-museum", "Old", "2020-01-01T19:00:00-08:00")]}
+        bad = {**base, "sources": [ac, {**academy, "status": "error", "eventCount": 0}], "screenings": [item("american-cinematheque", "A", soon)]}
+        closed = {**base, "sources": [ac, {**academy, "eventCount": 0}], "screenings": [item("american-cinematheque", "A", soon)]}
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = Path(directory)
+            titles = lambda: [event["title"] for event in json.loads((data_dir / "snapshot.json").read_text(encoding="utf-8"))["screenings"]]
+            with patch.object(refresh, "DATA_DIR", data_dir), patch.object(refresh, "LOCK_PATH", data_dir / ".refresh.lock"), patch.object(refresh, "scrape_los_angeles", side_effect=[good, bad, bad, closed]):
+                refresh.refresh_los_angeles(force=True)
+                for _ in range(2):  # it must survive more than one failed hour
+                    meta = refresh.refresh_los_angeles(force=True)["meta"]
+                    self.assertEqual(titles(), ["A", "B"])
+                    self.assertEqual(meta["retainedSources"], ["Academy Museum"])
+                refresh.refresh_los_angeles(force=True)
+                self.assertEqual(titles(), ["A"])  # a theater that answers "nothing on" is believed
+
+    def test_a_show_without_a_time_stays_listed_all_day(self):
+        now = datetime(2026, 12, 23, 23, 0, tzinfo=timezone.utc)  # 3 PM in LA
+        show = {"startAt": "2026-12-23T12:00:00-08:00", "time": "Time TBA"}
+        self.assertTrue(server.is_upcoming(show, now))
+        self.assertFalse(server.is_upcoming({**show, "time": "12:00 PM"}, now))
+        self.assertFalse(server.is_upcoming(show, now + timedelta(days=1)))
 
     def test_raw_catalog_files_are_not_public_static_assets(self):
         httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.RerunHandler)

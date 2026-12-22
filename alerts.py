@@ -8,6 +8,7 @@ import os
 import re
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,7 +25,7 @@ def now_iso() -> str:
 
 def initialize() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(DB_PATH, timeout=10) as connection:
+    with closing(sqlite3.connect(DB_PATH, timeout=10)) as connection, connection:
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute(
             """
@@ -57,7 +58,7 @@ def add_subscriber(email: str) -> str:
     if not EMAIL_PATTERN.fullmatch(normalized):
         raise ValueError("Enter a valid email address.")
     initialize()
-    with sqlite3.connect(DB_PATH, timeout=10) as connection:
+    with closing(sqlite3.connect(DB_PATH, timeout=10)) as connection, connection:
         cursor = connection.execute(
             "INSERT OR IGNORE INTO subscribers(email, created_at, source) VALUES (?, ?, ?)",
             (normalized, now_iso(), "rerun-web"),

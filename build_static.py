@@ -17,6 +17,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import datetime, timedelta, timezone
@@ -82,7 +83,7 @@ def build_payload() -> dict | None:
     data = sorted(
         (
             item for item in catalog.get("screenings", [])
-            if server.normalized(item.get("city")) == "los-angeles" and server.iso_sort_value(item) >= now
+            if server.normalized(item.get("city")) == "los-angeles" and server.is_upcoming(item, now)
         ),
         key=server.iso_sort_value,
     )
@@ -118,6 +119,10 @@ def write_site(payload: dict) -> None:
 
     (OUT / "api").mkdir()
     (OUT / "api" / "screenings.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    sitemap = OUT / "sitemap.xml"
+    today = datetime.now(timezone.utc).date().isoformat()
+    sitemap.write_text(re.sub(r"<lastmod>[^<]*</lastmod>", f"<lastmod>{today}</lastmod>", sitemap.read_text("utf-8")), encoding="utf-8")
 
     # Self-check: every tile either has a local poster or the designed fallback.
     for item in payload["data"]:

@@ -5,9 +5,8 @@
   "description": "Standalone Rerun repertory film discovery product prototype.",
   "type": "commonjs",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
-    "test": "python3 -m unittest discover -s tests -v && node --check server.js && node --check app.js && node tests/test_server_js.js && node tests/test_functions.mjs"
+    "start": "python server.py",
+    "test": "python -m unittest discover -s tests && node --check app.js && node tests/test_functions.mjs"
   },
   "engines": {
     "node": ">=18"

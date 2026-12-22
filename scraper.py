@@ -535,6 +535,7 @@ GENERIC_SCREENING_TITLES = frozenset(
         "buy tickets",
         "coming soon",
         "details",
+        "we'll be back",
         "double feature",
         "more info",
         "movie listings",
@@ -1261,10 +1262,8 @@ def parse_academy_event(html: str, page_url: str, now: datetime | None = None) -
         (line for line in event_lines if re.search(r"\b(?:35mm|70mm|16mm|DCP|4K DCP|3D DCP)\b", line, re.I)),
         "",
     )
+    # Only a labelled year: the first year in the page text is the screening's own date.
     year = academy_value(documents, ("releaseYear", "year", "releaseDate"))
-    if not year:
-        year_match = re.search(r"\b((?:19|20)\d{2})\b", " ".join(event_lines))
-        year = year_match.group(1) if year_match else ""
     note_lines = []
     for line in event_lines:
         lowered = normalize_key(line)
@@ -1716,7 +1715,7 @@ def pick_ticket_url(parser: PageParser, page_url: str) -> str:
     for link in parser.links:
         href = urljoin(page_url, link.get("href", ""))
         label = normalize_key(link.get("text", ""))
-        if "ticket" in label or "buy" in label or "veezi" in href.lower():
+        if href.startswith("https://") and ("ticket" in label or "buy" in label or "veezi" in href.lower()):
             return href
     return page_url
 
@@ -2035,6 +2034,45 @@ def screening_format(format_name: str, title: str, venue: str) -> str:
     return " / ".join(found) or normalize_space(format_name) or VENUE_DEFAULT_FORMAT.get(venue, "") or "Format not listed"
 
 
+TITLE_FORMAT_TAIL = re.compile(r"\s+(?:in|on)\s+((?:70|35|16)\s?mm|4K)$", re.I)
+CAPS_KEEP = frozenset("JFK THX UHF USA NYC LAFCA UCLA RRR DJ VHS UFO TV LA AFI 3D 4K II III IV VI VII VIII IX XI XII XIII".split())
+SMALL_WORDS = frozenset("a an and as at but by for from in of on or the to vs with".split())
+
+
+def display_title(title: str) -> str:
+    """Shouted titles in title case. A lone capital word inside a mixed-case title is left as written."""
+
+    words = title.split(" ")
+    shouted = [bool(re.search(r"[A-ZÀ-Þ]", word)) and word == word.upper() for word in words]
+    letters = [word for word in words if re.search(r"[A-Za-z]", word)]
+    whole = bool(letters) and title == title.upper() and max(len(re.sub(r"[^A-Za-z]", "", word)) for word in letters) >= 3
+    result = []
+    for index, word in enumerate(words):
+        bare = re.sub(r"[^\w]", "", word)
+        # shortcut: a lone shouted word under 6 letters stays, it may be an acronym; add a list if titles slip by
+        beside = [w for w, loud in zip(words[max(0, index - 1):index + 2], shouted[max(0, index - 1):index + 2]) if loud and w is not word]
+        run = len(bare) >= 6 or any(len(re.sub(r"[^\w]", "", w)) >= 2 for w in beside)
+        if not shouted[index] or not (whole or run) or bare in CAPS_KEEP or re.fullmatch(r"(?:[A-Z]\.){2,}", word):
+            result.append(word)
+            continue
+        first = index == 0 or not re.search(r"\w", words[index - 1]) or words[index - 1].endswith((":", "/", "?", "!"))
+        lowered = word.lower()
+        if not first and index < len(words) - 1 and re.sub(r"[^\w]", "", lowered) in SMALL_WORDS:
+            result.append(lowered)
+        else:
+            result.append(re.sub(r"(^|[-/(\"“‘])([^\W\d_])", lambda m: m.group(1) + m.group(2).upper(), lowered))
+    return " ".join(result)
+
+
+def tidy_listing(event: dict) -> dict:
+    """What a visitor reads: "PHANTOM THREAD in 70mm" becomes "Phantom Thread" with a 70mm format."""
+
+    title = normalize_space(event.get("title", ""))
+    plain = TITLE_FORMAT_TAIL.sub("", title)
+    fmt = re.sub(r"\b(\d{2})\s?mm\b", r"\1mm", str(event.get("format") or ""), flags=re.I)
+    return {**event, "title": display_title(plain or title), "format": fmt}
+
+
 FORMAT_WORDS = re.compile(r"\b(?:in\s+)?(?:70|35|16)\s?mm\b|\b(?:4K|DCP)\b", re.I)
 
 
@@ -2217,6 +2255,19 @@ def discover_american_cinematheque_urls(html: str, base_url: str = AC_NOW_SHOWIN
     return urls
 
 
+def ac_url_for_card(title: str, urls: list[str]) -> str:
+    """The URL that names this card's film. Several films share a date, so a date alone never picks one."""
+
+    words = set(slugify(re.sub(r"['’]", "", title)).split("-")) - {"the", "a", "an", ""}
+
+    def fit(url: str) -> tuple[float, int]:
+        url_words = set(slugify(ac_event_title_from_url(url)).split("-"))
+        return len(words & url_words) / max(1, len(words)), -len(url_words)
+
+    best = max(urls, key=fit, default="")
+    return best if best and fit(best)[0] >= 0.6 else ""
+
+
 def parse_american_cinematheque_series(html: str, page_url: str, now: datetime | None = None) -> list[dict]:
     """Parse the official series calendar cards as the AC schedule layer.
 
@@ -2266,22 +2317,23 @@ def parse_american_cinematheque_series(html: str, page_url: str, now: datetime |
             and is_ac_screening_title(heading["text"])
             and normalize_key(heading["text"]) in card_keys
         ]
-        # Pair each card with a URL from the same date before falling back to
-        # sequence. This prevents a non-film heading or related link from
-        # shifting every subsequent title/link association.
-        card_date = start_at.date() if start_at else None
-        matching_urls = [
+        # A card takes the URL that names its film. With no match it links to the
+        # series page: another film's URL would send people to the wrong show.
+        title = local_titles[0] if local_titles else ""
+        day = f"-{start_at:%m-%d-%Y}"
+        same_day = [
             url
             for url in unused_event_urls
-            if card_date and ac_event_url_date(url) == (card_date.year, card_date.month, card_date.day)
+            if ac_event_url_date(url) == (start_at.year, start_at.month, start_at.day) or day in url
         ]
-        page = matching_urls[0] if matching_urls else (unused_event_urls[0] if unused_event_urls else page_url)
+        undated = [url for url in unused_event_urls if ac_event_url_date(url) is None]
+        if title:
+            page = ac_url_for_card(title, same_day) or ac_url_for_card(title, undated) or page_url
+        else:
+            page = same_day[0] if len(same_day) == 1 else page_url
+            title = ac_event_title_from_url(page) if page != page_url else ""
         if page in unused_event_urls:
             unused_event_urls.remove(page)
-        title = local_titles[0] if local_titles else ""
-        url_title = ac_event_title_from_url(page) if page != page_url else ""
-        if url_title and (not title or (matching_urls and not ac_card_title_matches_event_url(title, page))):
-            title = url_title
         if not title:
             continue
         entries.append(
@@ -2491,6 +2543,26 @@ def egyptian_screening_page(parser: PageParser, page_url: str) -> bool:
     return any(marker in text for marker in ("screening", "film", "feature", "movie", "cinema"))
 
 
+def egyptian_header_dates(lines: list[str], title: str, now: datetime) -> list[tuple[datetime, bool]]:
+    """The date printed just above the film's title, or [] when the page has none there.
+
+    Anything else on the page can name another date: a series banner ("on Netflix December 23") used to win.
+    """
+
+    current = as_la(now)
+    key = screening_title_key(title)
+    end = next((index for index, line in enumerate(lines) if index and screening_title_key(line) == key), 0)
+    for line in reversed(lines[1:end]):
+        if not egyptian_date_parts(line, current):
+            continue
+        dates = [egyptian_date_parts(match.group(0), current) for match in EGYPTIAN_DATE_RE.finditer(line)]
+        days = [datetime(*parts, 12, tzinfo=LA_TZ) for parts in dates if parts]
+        if len(days) == 2 and " - " in line and days[0].date() < current.date() <= days[1].date():
+            return [(current.replace(hour=12, minute=0, second=0, microsecond=0), False)]  # mid-run: playing today
+        return egyptian_datetime_candidates([line], current)
+    return []
+
+
 def parse_egyptian_event(html: str, page_url: str, now: datetime | None = None) -> dict | None:
     """Normalize one official Egyptian Theatre film/screening page."""
 
@@ -2505,9 +2577,10 @@ def parse_egyptian_event(html: str, page_url: str, now: datetime | None = None) 
         (heading["text"] for heading in parser.headings if heading.get("tag") == "h1" and heading.get("text")),
         normalize_space(parser.meta.get("og:title", "")).split("|", 1)[0],
     )
+    title = re.sub(r"^The Egyptian Theatre\s+[-–|]\s+", "", normalize_space(title), flags=re.I)
     if not title or not is_probable_screening_title(title):
         return None
-    dates = egyptian_datetime_candidates(event_lines, current)
+    dates = egyptian_header_dates(event_lines, title, current) or egyptian_datetime_candidates(event_lines, current)
     if not dates:
         return None
     start_at, has_time = dates[0]
@@ -3196,10 +3269,6 @@ FILMFORUM_DATETIME_RE = re.compile(
     rf"(?:date|start date):\s*(?P<month>{MONTH_PATTERN_SHORT})\s+(?P<day>\d{{1,2}}),\s*(?P<year>20\d{{2}})\s+(?P<hour>\d{{1,2}})(?::(?P<minute>\d{{2}}))?\s*(?P<meridiem>[ap]\.?(?:m)\.?)",
     re.I,
 )
-OLD_TOWN_SHOWTIME_RE = re.compile(
-    rf"\b(?P<month>{MONTH_PATTERN_SHORT})\s+(?P<day>\d{{1,2}})(?:st|nd|rd|th)?[,]?\s+(?P<hour>\d{{1,2}})(?::(?P<minute>\d{{2}}))?\s*(?P<meridiem>[ap]\.?(?:m)\.?)\b",
-    re.I,
-)
 
 
 def parse_filmforum_datetime(value: str) -> datetime | None:
@@ -3217,20 +3286,6 @@ def parse_filmforum_datetime(value: str) -> datetime | None:
             minute,
             tzinfo=LA_TZ,
         )
-    except (KeyError, TypeError, ValueError):
-        return None
-
-
-def parse_old_town_showtime(value: str, current: datetime, default_year: int | None = None) -> datetime | None:
-    match = OLD_TOWN_SHOWTIME_RE.search(value)
-    if not match:
-        return None
-    values = match.groupdict()
-    try:
-        month = MONTHS[values["month"].lower()[:3]]
-        year = default_year or (current.year + 1 if month < current.month else current.year)
-        hour, minute = parse_time(values["hour"], values.get("minute") or "0", values["meridiem"])
-        return datetime(year, month, int(values["day"]), hour, minute, tzinfo=LA_TZ)
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -3344,73 +3399,61 @@ def parse_filmforum_detail(html: str, page_url: str) -> dict:
     }
 
 
-def discover_old_town_movie_urls(html: str, base_url: str = OLD_TOWN_HOME_URL) -> list[str]:
-    parser = parse_html(html)
-    urls: list[str] = []
-    for link in parser.links:
-        candidate = urljoin(base_url, link.get("href", "")).split("#", 1)[0]
-        parsed = urlsplit(candidate)
-        if parsed.scheme != "https" or parsed.netloc.lower() not in {"oldtownmusichall.org", "www.oldtownmusichall.org"}:
-            continue
-        if not parsed.path.rstrip("/").startswith("/movie/"):
-            continue
-        if candidate not in urls:
-            urls.append(candidate)
-    return urls
+OLD_TOWN_GRAPHQL_URL = "https://www.oldtownmusichall.org/graphql"
+# The site's own public routing values, the same ones every visitor's browser sends with each request; not a login.
+OLD_TOWN_GRAPHQL_HEADERS = {"site-id": "321", "circuit-id": "147", "client-type": "consumer"}
+OLD_TOWN_DATES_QUERY = "query { datesWithShowing { value } }"
+OLD_TOWN_SHOWINGS_QUERY = (
+    "query ($date: String) { showingsForDate(date: $date) { data { id time published private past "
+    "movie { name urlSlug synopsis directedBy releaseDate } } } }"
+)
+OLD_TOWN_NOTE_MARKERS = ("introduction by", "introduced by", "mighty wurlitzer", "sing-along", "live accompaniment")
 
 
-def parse_old_town_movie(html: str, page_url: str, now: datetime | None = None) -> dict:
+def old_town_graphql(query: str, variables: dict | None = None, timeout: float = SLOW_SOURCE_TIMEOUT) -> dict:
+    """POST one query to Old Town's site feed (its pages load showtimes the same way)."""
+
+    body = json.dumps({"query": query, "variables": variables or {}}).encode("utf-8")
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": USER_AGENT, **OLD_TOWN_GRAPHQL_HEADERS}
+    with urlopen(Request(OLD_TOWN_GRAPHQL_URL, data=body, headers=headers), timeout=timeout) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    problems = payload.get("errors") or ([payload["error"]] if payload.get("error") else [])
+    if problems:
+        raise RuntimeError(str(problems[0].get("message", "feed error"))[:160])
+    return payload.get("data") or {}
+
+
+def parse_old_town_showings(data: dict, now: datetime | None = None) -> list[dict]:
+    """Public, upcoming showings from one showingsForDate answer."""
+
     current = as_la(now)
-    parser = parse_html(html)
-    title = next(
-        (heading["text"] for heading in parser.headings if heading.get("tag") == "h1" and heading.get("text")),
-        normalize_space(parser.meta.get("og:title", "")).split("|", 1)[0],
-    )
-    if not title:
-        return {"title": "", "showtimes": []}
-    documents = academy_json_documents(html)
-    iso_dates = re.findall(r"20\d{2}-\d{2}-\d{2}", html)
-    default_year = int(iso_dates[0][:4]) if iso_dates else current.year
-    showtimes: list[dict] = []
-    seen: set[str] = set()
-    for line in parser.lines:
-        start_at = parse_old_town_showtime(line, current, default_year)
-        if not start_at or start_at <= current or start_at.isoformat() in seen:
+    showings: list[dict] = []
+    for showing in (data.get("showingsForDate") or {}).get("data") or []:
+        movie = showing.get("movie") or {}
+        if not showing.get("published") or showing.get("private") or showing.get("past") or not movie.get("name"):
             continue
-        seen.add(start_at.isoformat())
-        ticket_url = page_url
-        for link in parser.links:
-            if parse_old_town_showtime(link.get("text", ""), current, default_year) == start_at:
-                ticket_url = urljoin(page_url, link.get("href", ""))
-                break
-        showtimes.append({"startAt": start_at, "ticketUrl": ticket_url})
-    lines_text = " ".join(parser.lines)
-    format_name = " / ".join(
-        dict.fromkeys(
-            token.upper() if token.upper() in {"35MM", "70MM"} else token
-            for token in re.findall(r"\b(?:35mm|70mm|16mm|DCP|Digital|Silent)\b", lines_text, re.I)
-        )
-    )
-    notes = " · ".join(
-        dict.fromkeys(
-            line for line in parser.lines
-            if any(marker in normalize_key(line) for marker in ("live accompaniment", "mighty wurlitzer", "introduced by", "sing-along"))
-        )
-    )[:220]
-    year = next(
-        (match for match in re.findall(r"(?<!\d)((?:18|19|20)\d{2})(?!\d)", lines_text) if int(match) != default_year),
-        "",
-    )
-    return {
-        "title": title,
-        "showtimes": showtimes,
-        "year": year,
-        "format": format_name,
-        "synopsis": academy_value(documents, ("description", "shortDescription", "summary")),
-        "notes": notes,
-        "ticketUrl": pick_ticket_url(parser, page_url),
-        "image": (absolute_images(parser, page_url) or [""])[0],
-    }
+        try:
+            start_at = as_la(datetime.fromisoformat(str(showing.get("time") or "").replace("Z", "+00:00")))
+        except ValueError:
+            continue
+        if start_at <= current:
+            continue
+        # Synopses read "1940 • Introduction by … • Story • Show begins with … the Mighty Wurlitzer …"
+        text = unescape(re.sub(r"<[^>]+>", " ", movie.get("synopsis") or ""))
+        parts = [normalize_space(part) for part in text.split("•")]
+        parts = [part for part in parts if part and not re.fullmatch(r"(?:18|19|20)\d{2}", part)]
+        notes = [part for part in parts if any(marker in part.lower() for marker in OLD_TOWN_NOTE_MARKERS)]
+        slug = movie.get("urlSlug") or ""
+        showings.append({
+            "title": movie["name"],
+            "startAt": start_at,
+            "pageUrl": f"https://www.oldtownmusichall.org/movie/{slug}/" if slug else OLD_TOWN_HOME_URL,
+            "director": movie.get("directedBy") or "",
+            "year": str(movie.get("releaseDate") or "")[:4],
+            "synopsis": " ".join(part for part in parts if part not in notes)[:520],
+            "notes": " · ".join(notes)[:220],
+        })
+    return showings
 
 
 BRAIN_DEAD_EVENT_DATE_RE = re.compile(
@@ -4317,288 +4360,6 @@ def select_film_detail(details: dict, title: str) -> dict:
     return films[0] if len(films) == 1 else {}
 
 
-def scrape_los_angeles_sequential(now: datetime | None = None, fetcher: CachedFetcher | None = None, force: bool = False) -> dict:
-    """Fetch official LA sources and return normalized events + health."""
-
-    current = as_la(now)
-    fetcher = fetcher or CachedFetcher()
-    all_events: list[dict] = []
-    sources: list[dict] = []
-    errors: list[str] = []
-
-    # American Cinematheque: discover event links, then validate each event page.
-    ac_events: list[dict] = []
-    ac_errors: list[str] = []
-    ac_checked_at = iso_utc()
-    discovered: list[str] = []
-    fetched = 0
-    try:
-        discovery_html, ac_checked_at, _ = fetcher.fetch(AC_NOW_SHOWING_URL, force=force)
-        discovered = discover_american_cinematheque_urls(discovery_html)
-    except Exception as error:
-        # Keep walking the known seeds even when the index page is blocked or
-        # temporarily down; a single 403 should not hide all screenings.
-        ac_errors.append(f"Index: {error}")
-    queue = list(dict.fromkeys([*AC_SEED_URLS, *discovered]))
-    initial_discovered = set(discovered)
-    seen_urls: set[str] = set()
-    # Revalidate the index on a manual refresh, but reuse fresh detail pages;
-    # showtimes come from the index and detail artwork/metadata need not make
-    # every click wait on a second full crawl. Series pages and related event
-    # pages are expanded in bounded batches for parity with the production
-    # concurrent adapter.
-    while queue and len(seen_urls) < DEFAULT_MAX_AC_EVENTS:
-        batch: list[str] = []
-        while queue and len(seen_urls) + len(batch) < DEFAULT_MAX_AC_EVENTS:
-            page_url = queue.pop(0)
-            if page_url in seen_urls or page_url in batch:
-                continue
-            batch.append(page_url)
-        seen_urls.update(batch)
-        page_results = parallel_fetch(fetcher, batch, force=force, max_workers=16)
-        for page_url in batch:
-            result = page_results.get(page_url)
-            if isinstance(result, Exception):
-                if not (initial_discovered and page_url in set(AC_SEED_URLS) and page_url not in initial_discovered):
-                    ac_errors.append(f"{page_url}: {result}")
-                continue
-            if not result:
-                continue
-            html, checked_at, _ = result
-            fetched += 1
-            if urlsplit(page_url).path.rstrip("/").startswith("/series/"):
-                continue
-            event = parse_american_cinematheque_event(html, page_url, current)
-            if event:
-                event["sourceLastChecked"] = checked_at or ac_checked_at
-                ac_events.append(event)
-            for related_url in discover_american_cinematheque_urls(html, page_url):
-                if related_url not in seen_urls and related_url not in queue:
-                    queue.append(related_url)
-    sources.append(
-        {
-            "id": "american-cinematheque",
-            "name": "American Cinematheque",
-            "city": "los-angeles",
-            "url": AC_NOW_SHOWING_URL,
-            "adapter": "american_cinematheque",
-            "lastChecked": ac_checked_at,
-            "status": "verified" if ac_events else ("degraded" if ac_errors else "verified"),
-            "eventCount": len(ac_events),
-            "pagesChecked": fetched,
-            "errors": ac_errors[:5],
-        }
-    )
-    all_events.extend(ac_events)
-    errors.extend(ac_errors[:5])
-
-    # New Beverly: the schedule page is the source of truth for showtimes;
-    # detail pages enrich each title with director/year/format/synopsis.
-    bev_events: list[dict] = []
-    bev_errors: list[str] = []
-    bev_checked_at = iso_utc()
-    try:
-        schedule_html, bev_checked_at, _ = fetcher.fetch(NEW_BEV_SCHEDULE_URL, force=force)
-        entries = parse_new_beverly_schedule(schedule_html, NEW_BEV_SCHEDULE_URL, current)
-        detail_cache: dict[str, dict] = {}
-        detail_results = parallel_fetch(
-            fetcher,
-            (entry["pageUrl"] for entry in entries),
-            force=False,
-            max_workers=12,
-        )
-        for entry in entries:
-            page_url = entry["pageUrl"]
-            details = detail_cache.get(page_url)
-            if details is None:
-                result = detail_results.get(page_url)
-                if isinstance(result, Exception):
-                    bev_errors.append(f"{page_url}: {result}")
-                    details = {"films": [], "ticketUrl": page_url, "image": "", "checkedAt": bev_checked_at}
-                elif result:
-                    detail_html, checked_at, _ = result
-                    details = parse_new_beverly_detail(detail_html, page_url)
-                    details["checkedAt"] = checked_at
-                else:
-                    details = {"films": [], "ticketUrl": page_url, "image": "", "checkedAt": bev_checked_at}
-                detail_cache[page_url] = details
-            film = select_film_detail(details, entry["title"])
-            image = details.get("image", "")
-            if details.get("images") and len(details["images"]) > 1:
-                entry_key = normalize_key(entry["title"])
-                index = next((i for i, candidate in enumerate(details.get("films", [])) if normalize_key(candidate.get("title")) in entry_key or entry_key in normalize_key(candidate.get("title"))), 0)
-                image = details["images"][min(index, len(details["images"]) - 1)]
-            event = make_event(
-                source_id="new-beverly",
-                source_name="New Beverly Cinema",
-                title=entry["title"],
-                start_at=entry["startAt"],
-                now=current,
-                page_url=page_url,
-                ticket_url=details.get("ticketUrl", page_url),
-                venue="New Beverly Cinema",
-                director=film.get("director", ""),
-                year=film.get("year", ""),
-                format_name=film.get("format", ""),
-                synopsis=film.get("synopsis", ""),
-                notes=entry.get("notes", ""),
-                image=image,
-                source_page_url=NEW_BEV_SCHEDULE_URL,
-                detail_status="verified" if film else "verified-schedule",
-            )
-            event["sourceLastChecked"] = details.get("checkedAt", bev_checked_at)
-            bev_events.append(event)
-        sources.append(
-            {
-                "id": "new-beverly",
-                "name": "New Beverly Cinema",
-                "city": "los-angeles",
-                "url": NEW_BEV_SCHEDULE_URL,
-                "adapter": "new_beverly",
-                "lastChecked": bev_checked_at,
-                "status": "verified" if not bev_errors else "degraded",
-                "eventCount": len(bev_events),
-                "pagesChecked": 1 + len(detail_cache),
-                "errors": bev_errors[:5],
-            }
-        )
-    except Exception as error:
-        message = f"New Beverly Cinema: {error}"
-        errors.append(message)
-        sources.append(
-            {
-                "id": "new-beverly",
-                "name": "New Beverly Cinema",
-                "city": "los-angeles",
-                "url": NEW_BEV_SCHEDULE_URL,
-                "adapter": "new_beverly",
-                "lastChecked": bev_checked_at,
-                "status": "error",
-                "eventCount": 0,
-                "pagesChecked": 0,
-                "errors": [message],
-            }
-        )
-    all_events.extend(bev_events)
-    errors.extend(bev_errors[:5])
-
-    # Vista Theater Hollywood: its monthly schedule links to one official
-    # movie page per title. Those detail pages carry the complete date/time
-    # run, film metadata, poster, and ticket link.
-    vista_events: list[dict] = []
-    vista_errors: list[str] = []
-    vista_checked_at = iso_utc()
-    vista_detail_cache: dict[str, dict] = {}
-    try:
-        schedule_html, vista_checked_at, _ = fetcher.fetch(VISTA_SCHEDULE_URL, force=force)
-        movie_urls = discover_vista_movie_urls(schedule_html)
-        if not movie_urls:
-            # Some versions of the site expose the same movie links only on
-            # the home page; use it as a conservative discovery fallback.
-            home_html, _, _ = fetcher.fetch(VISTA_HOME_URL, force=force)
-            movie_urls = discover_vista_movie_urls(home_html, VISTA_HOME_URL)
-        movie_urls = movie_urls[: max(1, DEFAULT_MAX_DETAIL_EVENTS)]
-        detail_results = parallel_fetch(fetcher, movie_urls, force=False, max_workers=12)
-        for page_url in movie_urls:
-            result = detail_results.get(page_url)
-            if isinstance(result, Exception):
-                vista_errors.append(f"{page_url}: {result}")
-                continue
-            if not result:
-                continue
-            detail_html, checked_at, _ = result
-            try:
-                details = parse_vista_detail(detail_html, page_url, current)
-                details["checkedAt"] = checked_at
-                vista_detail_cache[page_url] = details
-            except Exception as error:
-                vista_errors.append(f"{page_url}: {error}")
-                continue
-            if not details.get("title") or not details.get("showtimes"):
-                continue
-            for showtime in details["showtimes"]:
-                event = make_event(
-                    source_id="vista-theater",
-                    source_name="Vista Theater Hollywood",
-                    title=details["title"],
-                    start_at=showtime["startAt"],
-                    now=current,
-                    page_url=page_url,
-                    ticket_url=details.get("ticketUrl", page_url),
-                    venue="Vista Theater Hollywood",
-                    director=details.get("director", ""),
-                    year=details.get("year", ""),
-                    format_name=details.get("format", ""),
-                    synopsis=details.get("synopsis", ""),
-                    notes=" · ".join(filter(None, (details.get("notes", ""), showtime.get("notes", "")))),
-                    image=details.get("image", ""),
-                    source_page_url=VISTA_SCHEDULE_URL,
-                    detail_status="verified",
-                )
-                event["sourceLastChecked"] = details.get("checkedAt", vista_checked_at)
-                vista_events.append(event)
-        sources.append(
-            {
-                "id": "vista-theater",
-                "name": "Vista Theater Hollywood",
-                "city": "los-angeles",
-                "url": VISTA_HOME_URL,
-                "scheduleUrl": VISTA_SCHEDULE_URL,
-                "adapter": "vista_theater",
-                "lastChecked": vista_checked_at,
-                "status": "verified" if not vista_errors else "degraded",
-                "eventCount": len(vista_events),
-                "pagesChecked": 1 + len(vista_detail_cache),
-                "errors": vista_errors[:5],
-            }
-        )
-    except Exception as error:
-        message = f"Vista Theater Hollywood: {error}"
-        errors.append(message)
-        sources.append(
-            {
-                "id": "vista-theater",
-                "name": "Vista Theater Hollywood",
-                "city": "los-angeles",
-                "url": VISTA_HOME_URL,
-                "scheduleUrl": VISTA_SCHEDULE_URL,
-                "adapter": "vista_theater",
-                "lastChecked": vista_checked_at,
-                "status": "error",
-                "eventCount": 0,
-                "pagesChecked": 0,
-                "errors": [message],
-            }
-        )
-    all_events.extend(vista_events)
-    errors.extend(vista_errors[:5])
-
-    # A page can be reachable from several related-event sections. Keep one
-    # record per venue/source/title/start time and sort chronologically.
-    deduped: dict[tuple[str, str, str, str], dict] = {}
-    for event in all_events:
-        key = (
-            event.get("sourceName", ""),
-            event.get("venue", ""),
-            normalize_key(event.get("title", "")),
-            event.get("startAt", ""),
-        )
-        deduped[key] = event
-    normalized_events = sorted(deduped.values(), key=lambda item: item.get("startAt", ""))
-    enriched_events, artwork = enrich_missing_tmdb_artwork(normalized_events, force=force)
-    return {
-        "screenings": enriched_events,
-        "sources": sources,
-        "errors": errors,
-        "checkedAt": iso_utc(),
-        "sourceCount": len(sources),
-        "successfulSources": sum(1 for source in sources if source.get("status") == "verified"),
-        "networkRequests": getattr(fetcher, "network_requests", 0),
-        "cacheHits": getattr(fetcher, "cache_hits", 0),
-        "artwork": artwork,
-    }
-
-
 def _scrape_american_cinematheque(current: datetime, fetcher: CachedFetcher, force: bool) -> dict:
     """Index American Cinematheque without blocking the other venues."""
 
@@ -5202,42 +4963,38 @@ def _scrape_old_town_music_hall(current: datetime, fetcher: CachedFetcher, force
     events: list[dict] = []
     pages_checked = 0
     try:
-        home_html, checked_at, _ = fetcher.fetch(OLD_TOWN_HOME_URL, force=force)
+        listed = json.loads((old_town_graphql(OLD_TOWN_DATES_QUERY).get("datesWithShowing") or {}).get("value") or "[]")
         pages_checked += 1
-        movie_urls = discover_old_town_movie_urls(home_html)[:DEFAULT_MAX_DETAIL_EVENTS]
-        results = parallel_fetch(fetcher, movie_urls, force=force, max_workers=12)
-        for page_url in movie_urls:
-            result = results.get(page_url)
-            if isinstance(result, Exception):
-                warnings.append(f"{page_url}: {result}")
+        today = as_la(current).date().isoformat()
+        dates = [day for day in listed if str(day) >= today][:DEFAULT_MAX_DETAIL_EVENTS]
+        for day in dates:
+            try:
+                data = old_town_graphql(OLD_TOWN_SHOWINGS_QUERY, {"date": day})
+            except Exception as error:  # one bad day must not drop the rest
+                warnings.append(f"{day}: {error}")
                 continue
-            if not result:
-                continue
-            html, page_checked_at, _ = result
             pages_checked += 1
-            details = parse_old_town_movie(html, page_url, current)
-            for showtime in details.get("showtimes", []):
+            for showing in parse_old_town_showings(data, current):
                 event = make_event(
                     source_id="old-town-music-hall",
                     source_name="Old Town Music Hall",
-                    title=details["title"],
-                    start_at=showtime["startAt"],
+                    title=showing["title"],
+                    start_at=showing["startAt"],
                     now=current,
-                    page_url=page_url,
-                    ticket_url=showtime.get("ticketUrl") or details.get("ticketUrl") or page_url,
+                    page_url=showing["pageUrl"],
+                    ticket_url=showing["pageUrl"],
                     venue="Old Town Music Hall",
-                    year=details.get("year", ""),
-                    format_name=details.get("format", ""),
-                    synopsis=details.get("synopsis", ""),
-                    notes=details.get("notes", ""),
-                    image=details.get("image", ""),
+                    director=showing["director"],
+                    year=showing["year"],
+                    synopsis=showing["synopsis"],
+                    notes=showing["notes"],
                     source_page_url=OLD_TOWN_HOME_URL,
                     detail_status="verified-old-town-music-hall",
                 )
-                event["sourceLastChecked"] = page_checked_at or checked_at
+                event["sourceLastChecked"] = checked_at
                 events.append(event)
-        if not movie_urls:
-            errors.append("Home page: no movie pages discovered")
+        if not dates:
+            warnings.append("No upcoming showing dates listed")
     except Exception as error:
         errors.append(f"Old Town Music Hall: {error}")
     events = deduplicate_events(events)
@@ -6241,7 +5998,7 @@ def scrape_los_angeles(now: datetime | None = None, fetcher: CachedFetcher | Non
         sources.append(source)
         errors.extend(result.get("errors", []))
 
-    normalized_events = deduplicate_events(all_events)
+    normalized_events = deduplicate_events(map(tidy_listing, all_events))
     enriched_events, artwork = enrich_missing_tmdb_artwork(normalized_events, force=force)
     return {
         "screenings": enriched_events,

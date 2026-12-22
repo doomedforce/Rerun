@@ -4,8 +4,8 @@ from datetime import date
 import weekly_email
 
 
-def show(id, title, start, venue="New Beverly Cinema", fmt="DCP", status="verified"):
-    return {"id": id, "title": title, "startAt": start, "venue": venue, "format": fmt, "sourceStatus": status}
+def show(id, title, start, venue="New Beverly Cinema", fmt="DCP", status="verified", time="7:00 PM"):
+    return {"id": id, "title": title, "startAt": start, "time": time, "venue": venue, "format": fmt, "sourceStatus": status}
 
 
 class WeeklyEmailTests(unittest.TestCase):
@@ -22,6 +22,13 @@ class WeeklyEmailTests(unittest.TestCase):
             show("e", "Ran", "2026-11-12T20:00:00-08:00"),
         ]
         self.assertEqual([s["id"] for _, s in weekly_email.picks(items, date(2026, 11, 5))], ["a"])
+
+    def test_every_verified_theater_counts_but_not_a_show_without_a_time(self):
+        items = [
+            show("a", "Seven", "2026-11-05T12:00:00-08:00", fmt="70mm", time="Time TBA", status="verified-egyptian-theatre-date-only"),
+            show("b", "Ran", "2026-11-05T19:30:00-08:00", status="verified-academy-calendar"),
+        ]
+        self.assertEqual([s["id"] for _, s in weekly_email.picks(items, date(2026, 11, 5))], ["b"])
 
     def test_issue_links_carry_the_email_source(self):
         subject, body = weekly_email.issue([show("a", "Heat", "2026-11-05T19:00:00-08:00", fmt="35mm")], date(2026, 11, 5))

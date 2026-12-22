@@ -293,13 +293,13 @@ FILMFORUM_ANOTHER_DETAIL_HTML = """
 <a href="https://link.dice.fm/correct-another-film">Buy Tickets</a></html>
 """
 
-OLD_TOWN_HTML = """
-<html><head><meta property="og:image" content="https://indy-systems.imgix.net/gold-rush.jpg">
-<script type="application/ld+json">{"description":"A classic silent film.","date":"2026-10-24"}</script></head>
-<body><h1>The Gold Rush</h1><p>1925 - Silent</p>
-<p>Live Accompaniment by Robert York on the Mighty Wurlitzer</p>
-<a href="/showtimes/gold-rush-1">October 24, 2:30 pm</a></body></html>
-"""
+OLD_TOWN_SHOWINGS = {"showingsForDate": {"data": [
+    {"id": "1", "time": "2026-10-24T21:30:00Z", "published": True, "private": False, "past": False,
+     "movie": {"name": "The Gold Rush", "urlSlug": "the-gold-rush", "directedBy": "Charlie Chaplin", "releaseDate": "1925-06-26",
+               "synopsis": "<div>1925 &bull; A classic silent film.&nbsp;\u2022 Live Accompaniment by Robert York on the Mighty Wurlitzer</div>"}},
+    {"id": "2", "time": "2026-10-25T03:00:00Z", "published": True, "private": True, "past": False, "movie": {"name": "Private Event"}},
+    {"id": "3", "time": "2026-09-01T03:00:00Z", "published": True, "private": False, "past": False, "movie": {"name": "Already Shown"}},
+]}}
 
 UCLA_HTML = """
 <html><head><meta property="og:image" content="https://cinema.ucla.edu/dandridge.jpg"></head>
@@ -746,14 +746,13 @@ class ScraperTests(unittest.TestCase):
         self.assertEqual(filmforum[0]["location"], "2220 Arts + Archives")
         self.assertTrue(filmforum[0]["pageUrl"].endswith("/events/rare-film-2026-09-27/"))
 
-        old_town = scraper.parse_old_town_movie(
-            OLD_TOWN_HTML,
-            "https://www.oldtownmusichall.org/movie/the-gold-rush/",
-            NOW,
-        )
-        self.assertEqual(old_town["title"], "The Gold Rush")
-        self.assertEqual(old_town["year"], "1925")
-        self.assertEqual(old_town["showtimes"][0]["startAt"].isoformat(), "2026-10-24T14:30:00-07:00")
+        old_town = scraper.parse_old_town_showings(OLD_TOWN_SHOWINGS, NOW)
+        self.assertEqual([show["title"] for show in old_town], ["The Gold Rush"])  # private and past showings skipped
+        self.assertEqual(old_town[0]["startAt"].isoformat(), "2026-10-24T14:30:00-07:00")
+        self.assertEqual(old_town[0]["year"], "1925")
+        self.assertEqual(old_town[0]["pageUrl"], "https://www.oldtownmusichall.org/movie/the-gold-rush/")
+        self.assertEqual(old_town[0]["synopsis"], "A classic silent film.")
+        self.assertIn("Mighty Wurlitzer", old_town[0]["notes"])
 
         ucla = scraper.parse_ucla_event(
             UCLA_HTML,
@@ -1349,6 +1348,52 @@ class ScraperTests(unittest.TestCase):
             ],
         )
 
+    def test_american_cinematheque_series_never_borrows_another_films_url(self):
+        # Dec 21, 2026: three films, one date. The first URL of the day used to win, putting
+        # "It's a Wonderful Life" at the Los Feliz 3 instead of the Aero.
+        html = """<html><h1>Holidays</h1>
+        <p>MON SEP 21, 2026</p><p>7:30 PM</p><h3>IT'S A WONDERFUL LIFE</h3><p>Aero Theatre | Holidays</p>
+        <a href="/now-showing/its-a-wonderful-life-09-21-2026/">View Details</a>
+        <p>MON SEP 21, 2026</p><p>10:00 PM</p><h3>TANGERINE</h3><p>Los Feliz 3 | Holidays</p>
+        <a href="/now-showing/tangerine-09-21-2026/">View Details</a>
+        <p>MON SEP 21, 2026</p><p>10:15 PM</p><h3>CAROL</h3><p>Los Feliz 3 | Holidays</p></html>"""
+        html = html.replace('<p>MON SEP 21, 2026</p><p>7:30 PM</p>', '<a href="/now-showing/day-of-the-beast-09-21-2026/">x</a><p>MON SEP 21, 2026</p><p>7:30 PM</p>')
+        page = "https://www.americancinematheque.com/series/holidays/"
+        entries = scraper.parse_american_cinematheque_series(html, page, NOW)
+        self.assertEqual(
+            [(entry["title"], entry["venue"], entry["pageUrl"].split("/")[-2]) for entry in entries],
+            [
+                ("IT'S A WONDERFUL LIFE", "Aero Theatre", "its-a-wonderful-life-09-21-2026"),
+                ("TANGERINE", "Los Feliz 3", "tangerine-09-21-2026"),
+                ("CAROL", "Los Feliz 3", "holidays"),
+            ],
+        )
+
+    def test_egyptian_date_comes_from_the_header_not_a_banner(self):
+        html = """<html><h1>The Egyptian Theatre - Seven</h1><p>David Fincher: By Design</p><p>Mon Sep 28</p><p>Seven</p>
+        <p>CLIFF BOOTH, directed by David Fincher, on Netflix September 23</p><p>YEAR</p><p>1995</p></html>"""
+        event = scraper.parse_egyptian_event(html, "https://www.egyptiantheatre.com/film/seven-egyptian/", NOW)
+        self.assertEqual((event["title"], event["startAt"][:10], event["time"]), ("Seven", "2026-09-28", "Time TBA"))
+
+    def test_academy_year_is_never_the_screening_date(self):
+        html = ACADEMY_DETAIL_HTML.replace('"releaseYear"', '"unlabelled"')
+        event = scraper.parse_academy_event(html, "https://www.academymuseum.org/programs/detail/far-from-heaven-019fce4c-example/", NOW)
+        self.assertNotIn(event["year"], {"2026", "2027"})
+
+    def test_ticket_links_must_be_https(self):
+        page = "https://theater.example/film"
+        self.assertEqual(scraper.pick_ticket_url(scraper.parse_html('<a href="javascript:void(0)">Buy Tickets</a>'), page), page)
+
+    def test_titles_read_as_titles(self):
+        for title, fmt, expected in (
+            ("PHANTOM THREAD in 70mm", "70MM", ("Phantom Thread", "70mm")),
+            ("LAFCA: DEEP CRIMSON", "DCP", ("LAFCA: Deep Crimson", "DCP")),
+            ("The LEGO Movie", "DCP", ("The LEGO Movie", "DCP")),
+            ("BRIDGET JONES'S DIARY", "35mm", ("Bridget Jones's Diary", "35mm")),
+        ):
+            tidy = scraper.tidy_listing({"title": title, "format": fmt})
+            self.assertEqual((tidy["title"], tidy["format"]), expected)
+
     def test_american_cinematheque_series_does_not_turn_program_url_suffixes_into_duplicate_titles(self):
         series_url = "https://www.americancinematheque.com/series/beyond-fest-2026/"
         event_url = "https://www.americancinematheque.com/now-showing/she-keeps-me-young-bf-09-25-2026/"
@@ -1642,7 +1687,9 @@ class ScraperTests(unittest.TestCase):
             scraper.VIDIOTS_URL: VIDIOTS_INDEX_HTML,
             "https://vidiotsfoundation.org/movies/possession/": VIDIOTS_DETAIL_HTML,
         }
-        result = scraper.scrape_los_angeles(NOW, FakeFetcher(pages), force=True)
+        # Old Town's feed is a POST, not a FakeFetcher page; keep this test offline.
+        with patch.object(scraper, "old_town_graphql", side_effect=OSError("offline in tests")):
+            result = scraper.scrape_los_angeles(NOW, FakeFetcher(pages), force=True)
         self.assertEqual(len(result["screenings"]), 10)
         self.assertEqual({event["sourceName"] for event in result["screenings"]}, {"American Cinematheque", "New Beverly Cinema", "Vista Theater Hollywood", "Vidiots"})
         self.assertTrue(all(event["city"] == "los-angeles" for event in result["screenings"]))

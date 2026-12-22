@@ -242,8 +242,8 @@ button { -webkit-tap-highlight-color: transparent; }
 .calendar-button span { color: var(--gold); margin-left: .35rem; }
 .date-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1.5rem; }
 .date-filters .oc-toggle { margin-left: auto; }
-.date-filter, .oc-toggle { border: 1px solid var(--line); border-radius: 2rem; background: transparent; padding: .55rem .8rem; cursor: pointer; font: 400 0.71rem var(--mono); white-space: nowrap; color: var(--paper-dim); }
-.date-filter:hover, .date-filter.active, .oc-toggle:hover, .oc-toggle.active { background: var(--paper); color: var(--night); border-color: var(--paper); }
+.date-filter, .oc-toggle, .film-toggle { border: 1px solid var(--line); border-radius: 2rem; background: transparent; padding: .55rem .8rem; cursor: pointer; font: 400 0.71rem var(--mono); white-space: nowrap; color: var(--paper-dim); }
+.date-filter:hover, .date-filter.active, .oc-toggle:hover, .oc-toggle.active, .film-toggle:hover, .film-toggle.active { background: var(--paper); color: var(--night); border-color: var(--paper); }
 .listing-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; gap: 1rem; }
 .listing-meta p, .sort-button, .data-status { font: 400 0.7rem var(--mono); text-transform: uppercase; margin: 0; color: var(--smoke); }
 .data-status { color: var(--gold); }
@@ -394,8 +394,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .78); backdrop-filter: blur(8px); }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
 .dialog-actions button { border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--paper); padding: .65rem .8rem; cursor: pointer; font: 500 0.7rem var(--mono); text-transform: uppercase; }
 .dialog-actions button:hover { background: var(--gold); color: var(--night); border-color: var(--gold); }
-.toast { border-radius: 999px; position: fixed; z-index: 90; left: 50%; bottom: 1.5rem; transform: translate(-50%, 130%); background: var(--paper); color: var(--night); padding: .75rem 1rem; font: 400 0.72rem var(--mono); text-transform: uppercase; transition: transform .3s; }
-.toast.show { transform: translate(-50%, 0); }
+.toast { border-radius: 999px; position: fixed; z-index: 90; left: 50%; bottom: 1.5rem; transform: translate(-50%, 130%); background: var(--paper); color: var(--night); padding: .75rem 1rem; font: 400 0.72rem var(--mono); text-transform: uppercase; visibility: hidden; transition: transform .3s, visibility .3s; }
+.toast.show { transform: translate(-50%, 0); visibility: visible; }
 footer { padding: 1.4rem var(--pad); background: #030303; color: var(--paper-dim); display: flex; justify-content: space-between; gap: 1rem; font: 400 0.7rem var(--mono); text-transform: uppercase; }
 footer .footer-brand { display: flex; align-items: center; gap: .55rem; }
 footer .footer-mark { display: block; width: 19px; height: 19px; flex: 0 0 auto; }

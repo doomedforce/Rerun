@@ -1,9 +1,12 @@
 // Results stay empty until the API returns a complete, verified live index.
 let screenings = [];
+let feedLoaded = false; // until the feed answers, show skeletons, never "0 shows"
+let feedMeta = null;
 const API_BASE = window.RERUN_API_BASE || '';
 const canUseApi = location.protocol !== 'file:';
 const isCalendarPage = document.body.dataset.page === 'calendar';
 let apiRequestId = 0;
+let linkedScreening = new URLSearchParams(location.search).get('screening') || ''; // opened once the feed arrives
 
 const storage = (() => {
   try { return window.localStorage; } catch (error) { return null; }
@@ -51,11 +54,17 @@ const state = {
   calendarMonth: null,
   calendarSelectedDate: '',
   saved: new Set(Array.isArray(storedSaved) ? storedSaved : []),
-  showOc: storedShowOc
+  showOc: storedShowOc,
+  filmOnly: false
 };
 
 function inRegion(item) {
   return state.showOc || !OC_VENUES.has(item.venue);
+}
+
+const FILM_PRINT = /\b(?:35|70)\s?mm\b/i;
+function inFormat(item) {
+  return !state.filmOnly || FILM_PRINT.test(item.format || '');
 }
 
 const grid = document.querySelector('#screening-grid');
@@ -250,6 +259,8 @@ function weekendDateKeys() {
 }
 
 function isUpcoming(item) {
+  // A show without a posted time is stored at noon, so it stays up until its day ends.
+  if (item.startAt && !/^\d/.test(item.time || '')) return screeningDateKey(item) >= todayDateKey();
   const timestamp = item.startAt ? new Date(item.startAt).getTime() : NaN;
   return Number.isNaN(timestamp) || timestamp >= Date.now();
 }
@@ -326,12 +337,22 @@ function groupScreenings(items) {
   return result;
 }
 
+// "Satantango" finds "Sátántangó", and a straight apostrophe finds a curly one.
+function fold(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[‘’]/g, "'").toLowerCase();
+}
+
+function matchesQuery(item, query) {
+  return !query || [item.title, item.director, item.venue, item.genre, item.format, item.notes, item.sourceName].some((field) => fold(field).includes(query));
+}
+
 function calendarItems() {
-  const query = state.query.trim().toLowerCase();
+  const query = fold(state.query.trim());
   return screenings
     .filter((item) => item.city === state.city)
     .filter(inRegion)
-    .filter((item) => !query || [item.title, item.director, item.venue, item.genre, item.format, item.notes, item.sourceName].some((field) => String(field || '').toLowerCase().includes(query)))
+    .filter(inFormat)
+    .filter((item) => matchesQuery(item, query))
     .sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
 }
 
@@ -426,13 +447,14 @@ function renderCalendar(calendarItemsForView = calendarItems()) {
 }
 
 function matchingScreenings() {
-  const query = state.query.trim().toLowerCase();
+  const query = fold(state.query.trim());
   return screenings
     .filter((item) => item.city === state.city)
-    .filter((item) => state.view !== 'browse' || matchesDateFilter(item))
+    .filter((item) => state.view !== 'browse' || (query ? isUpcoming(item) : matchesDateFilter(item)))
     .filter((item) => state.view !== 'saved' || state.saved.has(item.id))
     .filter((item) => state.view === 'saved' || inRegion(item))
-    .filter((item) => !query || [item.title, item.director, item.venue, item.genre, item.format, item.notes, item.sourceName].some((field) => String(field || '').toLowerCase().includes(query)))
+    .filter((item) => state.view === 'saved' || inFormat(item))
+    .filter((item) => matchesQuery(item, query))
     .sort((a, b) => {
       const aValue = a.startAt ? new Date(a.startAt).getTime() : timeValue(a.time);
       const bValue = b.startAt ? new Date(b.startAt).getTime() : timeValue(b.time);
@@ -522,6 +544,7 @@ function cardFor(item) {
 }
 
 function render() {
+  if (!feedLoaded) { setLoadingState(dataStatus?.textContent || undefined); return; }
   const items = matchingScreenings();
   const groupedItems = groupScreenings(items);
   const calendarMode = state.view === 'calendar';
@@ -539,7 +562,7 @@ function render() {
     if (emptyHeading) emptyHeading.textContent = 'No saved screenings found.';
     if (emptyMessage) emptyMessage.textContent = 'Use Save on any screening card to build your list.';
   }
-  if (resultCount) resultCount.textContent = `${groupedItems.length} film${groupedItems.length === 1 ? '' : 's'} · ${items.length} show${items.length === 1 ? '' : 's'} · Los Angeles${state.showOc ? ' + Orange County' : ''}`;
+  if (resultCount) resultCount.textContent = `${groupedItems.length} film${groupedItems.length === 1 ? '' : 's'} · ${items.length} show${items.length === 1 ? '' : 's'} · Los Angeles${state.showOc ? ' + Orange County' : ''}${state.filmOnly ? ' · on film' : ''}`;
   if (citySelect) citySelect.value = state.city;
   updateSavedCounts();
   if (calendarMode) renderCalendar(items);
@@ -697,15 +720,30 @@ function formatCheckedAt(value) {
   return `${Math.round(hours / 24)}d ago`;
 }
 
+// Hourly builds only redeploy when listings change or every 3 hours, so a healthy feed can be up to ~4h old.
+const FEED_STALE_MS = 4 * 36e5;
+function feedIsOld(meta = {}) {
+  const at = Date.parse(meta.lastRefresh || meta.updatedAt || '');
+  return Number.isFinite(at) && Date.now() - at > FEED_STALE_MS;
+}
+
 function feedStatus(meta = {}) {
   const checked = formatCheckedAt(meta.lastRefresh);
   const lastVerified = formatCheckedAt(meta.lastVerifiedAt);
   if (meta.servingLastVerifiedSnapshot) return `Listings from ${lastVerified || 'the last update'} · updating now`;
+  if (feedIsOld(meta)) return `Listings may be out of date · last updated ${checked}`;
   if (meta.refreshStatus === 'ok' && !meta.stale) return checked ? `Updated ${checked}` : 'Live listings';
   if (meta.refreshStatus === 'degraded') return `Some theaters not updated${checked ? ` · ${checked}` : ''}`;
   if (meta.refreshStatus === 'error') return `Listings may be out of date${checked ? ` · last updated ${checked}` : ''}`;
   return 'Live listings';
 }
+
+function showFeedStatus() {
+  if (!feedMeta) return;
+  const tone = feedMeta.servingLastVerifiedSnapshot || feedIsOld(feedMeta) ? 'stale' : (feedMeta.stale ? 'fallback' : 'default');
+  setDataStatus(feedStatus(feedMeta), tone);
+}
+setInterval(showFeedStatus, 60000); // keep "Updated 5m ago" true while the tab stays open
 
 function incompleteFeedStatus(payload = {}) {
   const sources = payload.sources || payload.meta?.sources || [];
@@ -753,11 +791,11 @@ async function loadScreenings(forceRefresh = false) {
     window.clearTimeout(retryTimer);
     retryTimer = null;
     screenings = Array.isArray(payload.data) ? payload.data : [];
-    setDataStatus(
-      feedStatus(payload.meta),
-      payload.meta?.servingLastVerifiedSnapshot ? 'stale' : (payload.meta?.stale ? 'fallback' : 'default'),
-    );
+    feedLoaded = true;
+    feedMeta = payload.meta || {};
+    showFeedStatus();
     render();
+    if (linkedScreening) { openDetails(linkedScreening); linkedScreening = ''; }
     return true;
   } catch (error) {
     if (requestId !== apiRequestId) return;
@@ -774,6 +812,16 @@ document.addEventListener('click', (event) => {
   if (ticketLink) {
     const item = screenings.find((screening) => (screening.ticketUrl || screening.sourceUrl) === ticketLink.href);
     track('ticket_click', item?.venue);
+  }
+  const filmToggle = event.target.closest('.film-toggle');
+  if (filmToggle) {
+    state.filmOnly = !state.filmOnly;
+    document.querySelectorAll('.film-toggle').forEach((button) => {
+      button.setAttribute('aria-pressed', String(state.filmOnly));
+      button.classList.toggle('active', state.filmOnly);
+    });
+    render();
+    return;
   }
   const ocToggle = event.target.closest('.oc-toggle');
   if (ocToggle) {
@@ -891,9 +939,6 @@ document.querySelector('#newsletter-form')?.addEventListener('submit', async (ev
 });
 
 loadScreenings();
-
-const initialScreening = new URLSearchParams(location.search).get('screening');
-if (initialScreening) openDetails(initialScreening);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('/service-worker.js?v=20261102-logo'));

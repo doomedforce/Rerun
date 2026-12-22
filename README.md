@@ -6,19 +6,13 @@ live market.
 
 ## Run locally
 
-The project has no install step. If Node is available:
+The project has no install step:
 
 ```bash
-npm start
+python server.py
 ```
 
-If `npm` is not installed, use the built-in Python server instead:
-
-```bash
-python3 server.py
-```
-
-On Windows, the equivalent command is `python server.py`. The server includes
+The server includes
 a built-in America/Los_Angeles timezone fallback, so a fresh Python install
 does not need the optional `tzdata` package just to start Rerun.
 
@@ -204,7 +198,7 @@ GitHub Actions instead:
    runs in the Actions cache (the equivalent of Render's persistent disk).
 
 `_redirects` keeps `/api/screenings` working, `_headers` carries over the
-security headers from `server.js`, and `functions/api/notify.js` replaces the
+security headers from `server.py`, and `functions/api/notify.js` replaces the
 email signup endpoint.
 
 ### One-time setup

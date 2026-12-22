@@ -27,7 +27,10 @@ def picks(screenings, start):
     """One pick for each of the seven days from start, never the same film twice. Film prints come first."""
     days = {}
     for s in screenings:
-        if s.get("venue") in ORANGE_COUNTY or s.get("sourceStatus") != "verified" or not s.get("startAt"):
+        # "verified-academy-calendar" and the like count too; a show without a posted time can't be a pick.
+        if s.get("venue") in ORANGE_COUNTY or not str(s.get("sourceStatus")).startswith("verified") or not s.get("startAt"):
+            continue
+        if not re.match(r"\d", s.get("time") or ""):
             continue
         when = datetime.fromisoformat(s["startAt"]).astimezone(LA)
         if start <= when.date() < start + timedelta(days=7):

@@ -236,7 +236,22 @@ def _refresh_los_angeles(now: datetime | None = None, force: bool = False) -> di
     # On an outage, preserve the separately stored last verified catalog and
     # expose current source diagnostics in the snapshot metadata instead.
     partial_source_ids: list[str] = []
+    retained_sources: list[str] = []
     if verified:
+        # An optional theater whose crawl failed keeps its last good listings
+        # (past shows filter out later) instead of vanishing from the site.
+        failed = {
+            source.get("id"): source.get("name") or source.get("id")
+            for source in sources
+            if source.get("status") != "verified" and not int(source.get("eventCount") or 0)
+        }
+        kept = [
+            item for item in existing
+            if item.get("city") == "los-angeles" and event_source_id(item) in failed
+            and str(item.get("startAt", ""))[:10] >= started.astimezone(LA_TZ).date().isoformat()
+        ]
+        retained_sources = sorted({failed[event_source_id(item)] for item in kept})
+        events = [*events, *kept]
         merged = sorted(existing_non_la + events, key=lambda item: item.get("startAt", ""))
         write_json("screenings.json", merged)
         write_json("venues.json", official_venues())
@@ -273,6 +288,8 @@ def _refresh_los_angeles(now: datetime | None = None, force: bool = False) -> di
     artwork = result.get("artwork")
     if isinstance(artwork, dict):
         meta["artwork"] = artwork
+    if retained_sources:
+        meta["retainedSources"] = retained_sources
     if partial_source_ids:
         meta["partialRefreshSourceIds"] = partial_source_ids
     if verified:

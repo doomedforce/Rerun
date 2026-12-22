@@ -3,7 +3,7 @@
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-// Buttondown sends its own confirmation email. A failure never loses the signup: KV keeps it, marked to retry.
+// Buttondown sends its own confirmation email.
 async function addToButtondown(email, request, key) {
   if (!key) return false;
   try {
@@ -27,8 +27,13 @@ export async function onRequestPost({ request, env }) {
   if (payload.website) return json(201, { ok: true, message: 'You’re on the Rerun list.' });
   const email = String(payload.email || '').trim().toLowerCase();
   if (email.length > 254 || !EMAIL_PATTERN.test(email)) return json(422, { error: 'Enter a valid email address.' });
-  if (await env.RERUN_SUBSCRIBERS.get(email)) return json(409, { error: 'That email is already on the list.' });
+  const done = { ok: true, message: env.BUTTONDOWN_API_KEY ? 'Almost there: check your inbox to confirm.' : 'You’re on the Rerun list.' };
+  // An address already on the list gets the same answer, so nobody can use the form to look people up.
+  const known = JSON.parse(await env.RERUN_SUBSCRIBERS.get(email) || 'null');
+  if (known && (known.buttondown || !env.BUTTONDOWN_API_KEY)) return json(201, done);
   const buttondown = await addToButtondown(email, request, env.BUTTONDOWN_API_KEY);
+  // Say so rather than keep an address that would never get an email.
+  if (env.BUTTONDOWN_API_KEY && !buttondown) return json(502, { error: 'That didn’t go through. Try again in a minute.' });
   await env.RERUN_SUBSCRIBERS.put(email, JSON.stringify({ createdAt: new Date().toISOString(), source: 'rerun-web', buttondown }));
-  return json(201, { ok: true, message: buttondown ? 'Almost there: check your inbox to confirm.' : 'You’re on the Rerun list.' });
+  return json(201, done);
 }

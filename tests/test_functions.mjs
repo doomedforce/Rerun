@@ -30,12 +30,22 @@ assert.match((await res.json()).message, /confirm/i);
 assert.equal(JSON.parse(sent.init.body).email_address, 'a@example.com');
 assert.equal(JSON.parse(store.m.get('a@example.com')).buttondown, true);
 
-// Buttondown down: the signup is kept, marked to send later.
+// Signing up twice gives the same answer and doesn't call Buttondown again.
+globalThis.fetch = async () => { throw new Error('should not be called'); };
+const again = await notify.onRequestPost({ request: post({ email: 'a@example.com' }), env: { RERUN_SUBSCRIBERS: store, BUTTONDOWN_API_KEY: 'test' } });
+assert.equal(again.status, 201);
+assert.match((await again.json()).message, /confirm/i);
+
+// Buttondown down: the visitor is told, and the next try goes through, even for an address stuck from before.
+const b = () => notify.onRequestPost({ request: post({ email: 'b@example.com' }), env: { RERUN_SUBSCRIBERS: store, BUTTONDOWN_API_KEY: 'test' } });
 globalThis.fetch = async () => { throw new Error('offline'); };
 store = kv();
-res = await notify.onRequestPost({ request: post({ email: 'b@example.com' }), env: { RERUN_SUBSCRIBERS: store, BUTTONDOWN_API_KEY: 'test' } });
-assert.equal(res.status, 201);
-assert.equal(JSON.parse(store.m.get('b@example.com')).buttondown, false);
+assert.equal((await b()).status, 502);
+assert.equal(store.m.has('b@example.com'), false);
+store.m.set('b@example.com', JSON.stringify({ buttondown: false }));
+globalThis.fetch = async () => new Response('{}', { status: 201 });
+assert.equal((await b()).status, 201);
+assert.equal(JSON.parse(store.m.get('b@example.com')).buttondown, true);
 
 // No key yet: signups still save, and nothing is called.
 globalThis.fetch = async () => { throw new Error('should not be called'); };

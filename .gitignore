@@ -3,3 +3,6 @@ public/
 .rerun-state/
 __pycache__/
 data/cache/
+data/.*
+data/worker-state.json
+.taste-skill/
